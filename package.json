@@ -1,0 +1,10 @@
+{
+  "name": "autoclip",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start:server": "node --experimental-strip-types src/server/index.ts",
+    "test": "node --experimental-strip-types --test src/domain/clip-state-machine.test.ts src/domain/earnings-and-tracking.test.ts src/infra/quota-and-jobs.test.ts src/infra/schema.test.ts src/infra/db.test.ts src/server/app.test.ts"
+  }
+}

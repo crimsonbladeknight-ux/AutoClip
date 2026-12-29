@@ -13,6 +13,8 @@ interface SidebarProps {
   active: NavSection;
   onSelect: (section: NavSection) => void;
   collapsed: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
   pendingApprovalCount: number;
   runningJobsCount: number;
 }
@@ -41,20 +43,35 @@ export function Sidebar({
   active,
   onSelect,
   collapsed,
+  mobileOpen,
+  onCloseMobile,
   pendingApprovalCount,
   runningJobsCount,
 }: SidebarProps) {
+  const handleSelect = (section: NavSection) => {
+    onSelect(section);
+    onCloseMobile();
+  };
+
   return (
-    <aside
-      className={`flex shrink-0 flex-col border-r border-[#E5E7EB] bg-white transition-[width] duration-150 ${
-        collapsed ? 'w-[68px]' : 'w-[240px]'
-      }`}
-    >
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/30 md:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-[#E5E7EB] bg-white transition-[width,transform] duration-150 md:static md:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${collapsed ? 'md:w-[68px] w-[240px]' : 'w-[240px]'}`}
+      >
       {/* Workspace header */}
       <div className="flex h-14 items-center justify-between border-b border-[#F3F4F6] px-3.5">
         <button
           type="button"
-          onClick={() => onSelect('dashboard')}
+          onClick={() => handleSelect('dashboard')}
           className="flex min-w-0 items-center gap-2.5 rounded-lg px-1 py-1 text-left hover:bg-[#F3F4F6]"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#111827] text-xs font-semibold tracking-tight text-white">
@@ -91,7 +108,8 @@ export function Sidebar({
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => onSelect(item.id)}
+                  onClick={() => handleSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
                     isActive
@@ -119,7 +137,7 @@ export function Sidebar({
         </ul>
 
         {!collapsed && (
-          <div className="mb-1.5 mt-6 px-2.5 text-[11px] font-medium text-[#6B7280]">
+          <div className="mb-1.5 mt-6 px-2.5 text-[11px] font-medium text-[#525C6E]">
             Workspace
           </div>
         )}
@@ -131,7 +149,8 @@ export function Sidebar({
               <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => onSelect(item.id)}
+                  onClick={() => handleSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
                   title={collapsed ? item.label : undefined}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors ${
                     isActive
@@ -183,5 +202,6 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+    </>
   );
 }

@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/components/sidebar.tsx","./src/components/topbar.tsx","./src/data/store.ts","./src/data/types.ts","./src/views/dashboardview.tsx","./src/views/splitstudioview.tsx","./src/views/workspaceviews.tsx"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/sidebar.tsx","./src/components/topbar.tsx","./src/data/api.ts","./src/data/types.ts","./src/views/dashboardview.tsx","./src/views/splitstudioview.tsx","./src/views/workspaceviews.tsx"],"errors":true,"version":"5.9.3"}

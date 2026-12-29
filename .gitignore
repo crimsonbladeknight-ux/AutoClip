@@ -5,4 +5,5 @@ node_modules/
 dist/
 *.sqlite
 *.db
+data/
 media/

@@ -77,7 +77,7 @@ export function DashboardView({
       ? Math.round((approvedSubs / publications.length) * 100)
       : 0;
 
-  // Channel share donut matching the 5-hue reference palette
+  // Channel share donut strictly from real SQLite publications
   const channelData = channels
     .map((ch) => {
       const value = publications
@@ -86,22 +86,25 @@ export function DashboardView({
       return {
         name: ch.name,
         handle: ch.handle,
-        value: Math.round(value) || 24,
+        value: Math.round(value),
         color: ch.color,
       };
     })
     .filter((d) => d.value > 0);
 
+  const totalClips = clips.length;
+  const totalVersions = clips.reduce((s, c) => s + c.versions.length, 0);
+  const submittedCount = publications.filter(
+    (p) => p.submissionStatus === 'pending' || p.submissionStatus === 'approved',
+  ).length;
+  const base = Math.max(1, totalClips, totalVersions, publications.length);
+
   const funnelStages = [
-    { label: 'Clips generated (deduped)', count: clips.length + 14, pct: 100 },
-    {
-      label: 'Clip Versions rendered',
-      count: clips.reduce((s, c) => s + c.versions.length, 0) + 22,
-      pct: 84,
-    },
-    { label: 'Approved & uploaded', count: publications.length + 10, pct: 58 },
-    { label: 'Submitted within 30m', count: publications.length + 10, pct: 58 },
-    { label: 'CR approved & earning', count: approvedSubs + 9, pct: 49 },
+    { label: 'Clips generated (deduped)', count: totalClips, pct: Math.round((totalClips / base) * 100) },
+    { label: 'Clip Versions rendered', count: totalVersions, pct: Math.round((totalVersions / base) * 100) },
+    { label: 'Approved & uploaded', count: publications.length, pct: Math.round((publications.length / base) * 100) },
+    { label: 'Submitted within 30m', count: submittedCount, pct: Math.round((submittedCount / base) * 100) },
+    { label: 'CR approved & earning', count: approvedSubs, pct: Math.round((approvedSubs / base) * 100) },
   ];
 
   return (
@@ -125,70 +128,86 @@ export function DashboardView({
         </button>
       </div>
 
-      {/* 4 KPI cards */}
+      {/* 4 KPI cards (interactive shortcuts to their target surfaces) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <button
+          type="button"
+          onClick={() => onNavigate('analytics')}
+          className="rounded-xl border border-[#E5E7EB] bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-[#D1D5DB] hover:bg-[#FCFCFD]"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-[#4B5563]">
               Est. net earnings
             </span>
-            <DollarSign className="h-4 w-4 text-[#9CA3AF]" />
+            <DollarSign className="h-4 w-4 text-[#6B7280]" />
           </div>
           <div className="tabular-nums mt-4 text-[26px] font-semibold tracking-[-0.02em] text-[#111827]">
             {formatUsd(totalEstCents)}
           </div>
-          <div className="mt-1 flex items-center gap-1 text-[12px] font-medium text-emerald-600">
+          <div className="mt-1 flex items-center gap-1 text-[12px] font-medium text-emerald-700">
             <TrendingUp className="h-3.5 w-3.5" />
             <span className="tabular-nums">
               {formatUsd(totalSettledCents)} settled · 10% fee applied
             </span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <button
+          type="button"
+          onClick={() => onNavigate('analytics')}
+          className="rounded-xl border border-[#E5E7EB] bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-[#D1D5DB] hover:bg-[#FCFCFD]"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-[#4B5563]">
               Total views
             </span>
-            <Eye className="h-4 w-4 text-[#9CA3AF]" />
+            <Eye className="h-4 w-4 text-[#6B7280]" />
           </div>
           <div className="tabular-nums mt-4 text-[26px] font-semibold tracking-[-0.02em] text-[#111827]">
             {formatCompact(totalViews)}
           </div>
-          <div className="mt-1 text-[12px] text-[#6B7280]">
+          <div className="mt-1 text-[12px] text-[#525C6E]">
             across {publications.length} active Publications
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <button
+          type="button"
+          onClick={() => onNavigate('studio')}
+          className="rounded-xl border border-[#E5E7EB] bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-indigo-300 hover:bg-indigo-50/20"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-[#4B5563]">
               Pending approval
             </span>
-            <Clock className="h-4 w-4 text-[#9CA3AF]" />
+            <Clock className="h-4 w-4 text-indigo-600" />
           </div>
           <div className="tabular-nums mt-4 text-[26px] font-semibold tracking-[-0.02em] text-[#111827]">
             {pendingApproval}
           </div>
-          <div className="mt-1 text-[12px] text-[#6B7280]">
-            Clip Versions awaiting review
+          <div className="mt-1 text-[12px] font-medium text-indigo-700">
+            Review in Split Studio →
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <button
+          type="button"
+          onClick={() => onNavigate('analytics')}
+          className="rounded-xl border border-[#E5E7EB] bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-[#D1D5DB] hover:bg-[#FCFCFD]"
+        >
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-[#4B5563]">
               CR approval rate
             </span>
-            <CheckCircle2 className="h-4 w-4 text-[#9CA3AF]" />
+            <CheckCircle2 className="h-4 w-4 text-[#6B7280]" />
           </div>
           <div className="tabular-nums mt-4 text-[26px] font-semibold tracking-[-0.02em] text-[#111827]">
             {approvalRate}%
           </div>
-          <div className="mt-1 text-[12px] text-[#6B7280]">
+          <div className="mt-1 text-[12px] text-[#525C6E]">
             upload → approved Submission
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Main charts row: Area chart + Donut chart */}

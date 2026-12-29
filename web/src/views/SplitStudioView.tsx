@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
   Check,
   MessageSquarePlus,
   Pause,
@@ -34,12 +35,15 @@ interface SplitStudioViewProps {
   ) => void;
   onApplyChanges: (clipId: string, versionId: string) => void;
   onRemakeClip: (clipId: string, versionId: string) => void;
+  onRejectClip: (clipId: string) => void;
   onApproveAndPublish: (
     clipId: string,
     versionId: string,
     channelId: string,
     opts: { confirmCrossChannel: boolean; overrideUnlinked: boolean },
   ) => { ok: boolean; message: string };
+  searchActive?: boolean;
+  onClearSearch?: () => void;
 }
 
 function fmtSec(ms: number) {
@@ -59,7 +63,10 @@ export function SplitStudioView({
   onAddComment,
   onApplyChanges,
   onRemakeClip,
+  onRejectClip,
   onApproveAndPublish,
+  searchActive,
+  onClearSearch,
 }: SplitStudioViewProps) {
   const [bountyFilter, setBountyFilter] = useState<string>('all');
   const [playing, setPlaying] = useState(false);
@@ -91,10 +98,74 @@ export function SplitStudioView({
   const [rightVersionIdx, setRightVersionIdx] = useState(1);
   const [focusedSide, setFocusedSide] = useState<'left' | 'right'>('left');
 
+  const clipDurationSec = activeClip
+    ? Math.max(1, Math.round((activeClip.endMs - activeClip.startMs) / 1000))
+    : 35;
+
+  // Real synchronized playhead playback
+  useEffect(() => {
+    if (!playing) return;
+    const id = window.setInterval(() => {
+      setPlayheadSec((prev) => (prev >= clipDurationSec ? 0 : prev + 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [playing, clipDurationSec]);
+
+  // Reset playhead when switching clips
+  useEffect(() => {
+    setPlayheadSec(0);
+    setPlaying(false);
+  }, [activeClip?.id]);
+
+  // Operate-mode keyboard shortcuts: Space (play/pause), J/K (clip queue), 1/2 (focus pane)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (document.activeElement?.tagName ?? '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key === '1') {
+        setFocusedSide('left');
+      } else if (e.key === '2' && activeClip && activeClip.versions.length > 1) {
+        setFocusedSide('right');
+      } else if ((e.key === 'j' || e.key === 'k') && filteredClips.length > 1 && activeClip) {
+        const idx = filteredClips.findIndex((c) => c.id === activeClip.id);
+        if (idx === -1) return;
+        const nextIdx =
+          e.key === 'j'
+            ? (idx + 1) % filteredClips.length
+            : (idx - 1 + filteredClips.length) % filteredClips.length;
+        const next = filteredClips[nextIdx];
+        onSelectClip(next.id);
+        setLeftVersionIdx(0);
+        setRightVersionIdx(Math.min(1, next.versions.length - 1));
+        setFocusedSide('left');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeClip, filteredClips, onSelectClip]);
+
   if (!activeClip) {
     return (
-      <div className="rounded-xl border border-[#E5E7EB] bg-white p-10 text-center text-[13px] text-[#6B7280]">
-        No Clips generated yet. Go to Bounties to attach a Source Asset and generate Clip Versions.
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-10 text-center">
+        <p className="text-[13px] text-[#525C6E]">
+          {searchActive
+            ? 'No Clips match your current search filter.'
+            : 'No Clips generated yet. Go to Bounties to attach a Source Asset and generate Clip Versions.'}
+        </p>
+        {searchActive && onClearSearch && (
+          <button
+            type="button"
+            onClick={onClearSearch}
+            className="mt-3 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+          >
+            Clear search
+          </button>
+        )}
       </div>
     );
   }
@@ -119,11 +190,32 @@ export function SplitStudioView({
   );
 
   const canPublish =
+    activeClip.status !== 'rejected' &&
     bounty?.status === 'active' &&
     focusedVer.status === 'pending_approval' &&
     !sameChannelPub &&
     (!otherChannelPub || confirmCrossChannel) &&
     (selectedChannel?.linkedToContentRewards || overrideUnlinked);
+
+  const recipeDiffs = useMemo(() => {
+    if (!rightVer || leftVer.id === rightVer.id) return [];
+    const diffs: string[] = [];
+    if (leftVer.recipe.preset !== rightVer.recipe.preset) {
+      diffs.push(`Preset: ${leftVer.recipe.preset} → ${rightVer.recipe.preset}`);
+    }
+    const leftDur = Math.round((leftVer.recipe.endMs - leftVer.recipe.startMs) / 1000);
+    const rightDur = Math.round((rightVer.recipe.endMs - rightVer.recipe.startMs) / 1000);
+    if (leftDur !== rightDur || leftVer.recipe.startMs !== rightVer.recipe.startMs) {
+      diffs.push(`Trim: ${leftDur}s → ${rightDur}s`);
+    }
+    if (leftVer.recipe.hook !== rightVer.recipe.hook) {
+      diffs.push('Hook updated');
+    }
+    if (leftVer.recipe.accentColor !== rightVer.recipe.accentColor) {
+      diffs.push('Accent color changed');
+    }
+    return diffs;
+  }, [leftVer, rightVer]);
 
   const handleSubmitComment = () => {
     const trimmed = commentText.trim();
@@ -308,23 +400,39 @@ export function SplitStudioView({
           </div>
 
           {/* Synchronized scrub bar */}
-          <div className="mb-4 flex items-center gap-3 rounded-lg bg-[#F9FAFB] px-3 py-2">
-            <span className="tabular-nums text-[11px] font-medium text-[#4B5563]">
-              0:{String(playheadSec).padStart(2, '0')}
+          <div className="mb-3 flex items-center gap-3 rounded-lg bg-[#F9FAFB] px-3 py-2">
+            <span className="tabular-nums text-[11px] font-medium text-[#374151]">
+              {fmtSec(playheadSec * 1000)}
             </span>
             <input
               type="range"
               min={0}
-              max={35}
-              value={playheadSec}
+              max={clipDurationSec}
+              value={Math.min(playheadSec, clipDurationSec)}
               onChange={(e) => setPlayheadSec(Number(e.target.value))}
               aria-label="Synchronized playhead"
               className="h-1.5 flex-1 accent-indigo-600"
             />
-            <span className="tabular-nums text-[11px] text-[#6B7280]">
-              0:35
+            <span className="tabular-nums text-[11px] text-[#525C6E]">
+              {fmtSec(clipDurationSec * 1000)}
             </span>
           </div>
+
+          {recipeDiffs.length > 0 && rightVer && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-[#525C6E]">
+                Diff v{leftVer.versionNumber}→v{rightVer.versionNumber}:
+              </span>
+              {recipeDiffs.map((d) => (
+                <span
+                  key={d}
+                  className="rounded-full border border-indigo-200 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-800"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* 2-up 9:16 preview frames */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -464,8 +572,20 @@ export function SplitStudioView({
                           ? 'YouTube Viewer'
                           : cm.author}
                       </span>
-                      <span className="tabular-nums text-[11px] text-[#6B7280]">
-                        {cm.timestampSec != null ? `@ 0:${String(cm.timestampSec).padStart(2, '0')} · ` : ''}
+                      <span className="tabular-nums flex items-center gap-1.5 text-[11px] text-[#525C6E]">
+                        {cm.timestampSec != null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlayheadSec(Math.min(cm.timestampSec!, clipDurationSec));
+                              setPlaying(false);
+                            }}
+                            title="Jump playhead to timestamp"
+                            className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100"
+                          >
+                            @ {fmtSec(cm.timestampSec * 1000)}
+                          </button>
+                        )}
                         {cm.createdAt}
                       </span>
                     </div>
@@ -479,8 +599,14 @@ export function SplitStudioView({
               rows={2}
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              placeholder="e.g. Trim first 2s, make captions larger, sharper hook..."
-              className="w-full rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-2.5 text-[12.5px] text-[#111827] placeholder-[#6B7280] focus:border-indigo-500 focus:bg-white"
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && bounty?.status === 'active') {
+                  e.preventDefault();
+                  handleApplyChanges();
+                }
+              }}
+              placeholder="e.g. Trim first 2s, sharper hook... (Ctrl+Enter to apply)"
+              className="w-full rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-2.5 text-[12.5px] text-[#111827] placeholder-[#525C6E] focus:border-indigo-500 focus:bg-white"
             />
 
             <div className="mt-2 flex items-center justify-between">
@@ -626,9 +752,34 @@ export function SplitStudioView({
               )}
             </button>
 
-            <div className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-[#6B7280]">
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-              Auto-submits via Content Rewards MCP immediately after YouTube upload
+            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#525C6E]">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Auto-submits via CR MCP (&lt;30m)
+              </span>
+              {activeClip.status !== 'published' && activeClip.status !== 'rejected' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRejectClip(activeClip.id);
+                    setFeedback({
+                      tone: 'err',
+                      text: `Rejected ${activeClip.title} (locked against further renders or uploads).`,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                >
+                  <Ban className="h-3 w-3" />
+                  Reject Clip
+                </button>
+              )}
+            </div>
+            <div className="mt-2 border-t border-[#F3F4F6] pt-2 text-[11px] text-[#525C6E]">
+              Shortcuts: <kbd className="rounded border border-[#E5E7EB] bg-[#F9FAFB] px-1">Space</kbd> play ·{' '}
+              <kbd className="rounded border border-[#E5E7EB] bg-[#F9FAFB] px-1">J</kbd>/
+              <kbd className="rounded border border-[#E5E7EB] bg-[#F9FAFB] px-1">K</kbd> clips ·{' '}
+              <kbd className="rounded border border-[#E5E7EB] bg-[#F9FAFB] px-1">1</kbd>/
+              <kbd className="rounded border border-[#E5E7EB] bg-[#F9FAFB] px-1">2</kbd> compare panes
             </div>
           </div>
         </div>
