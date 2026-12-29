@@ -5,8 +5,12 @@ AutoClip is a single-operator local automation tool that ingests Whop Content Re
 ## Language
 
 **Bounty**:
-A paid clipping campaign ingested from Whop Content Rewards, carrying source media links, campaign rules, CPM payout rate, and budget or view caps.
+A paid clipping campaign ingested from Whop Content Rewards, carrying campaign rules, CPM or per-post payout rates, caps, and lifecycle status.
 _Avoid_: Campaign, offer, gig, job
+
+**Source Asset**:
+A raw video URL or local media file attached to a **Bounty** from which **Clips** are extracted.
+_Avoid_: Raw video, source link, input media
 
 **Channel**:
 A connected YouTube channel owned by the operator that can receive uploaded **Publications**.
@@ -25,5 +29,9 @@ Structured or free-text feedback attached to a **Clip Version** (from operator r
 _Avoid_: Note, feedback, edit request
 
 **Publication**:
-An approved **Clip Version** uploaded to a specific **Channel**, tracking its external YouTube video ID, **Bounty** link-submission state, view counts, and estimated earnings.
-_Avoid_: Upload, post, submission
+An approved **Clip Version** uploaded to a specific **Channel**, carrying its external YouTube video ID, view counts, and estimated earnings.
+_Avoid_: Upload, post, upload record
+
+**Submission**:
+The Content Rewards record linking a **Publication** to a **Bounty**, tracking its external submission ID, review state (`pending`, `approved`, `rejected`), flags, review comments, and tracking window end time.
+_Avoid_: Entry, claim, post submission
