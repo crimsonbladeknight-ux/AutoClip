@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   ChevronRight,
   Columns2,
   PanelLeft,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type { NavSection } from '../data/types';
@@ -20,11 +21,12 @@ interface TopbarProps {
 
 const SECTION_LABELS: Record<NavSection, { group: string; title: string }> = {
   dashboard: { group: 'Overview', title: 'Dashboard' },
-  studio: { group: 'Overview', title: 'Split Studio' },
-  analytics: { group: 'Overview', title: 'Analytics' },
-  bounties: { group: 'Workspace', title: 'Bounties' },
-  channels: { group: 'Workspace', title: 'Channels' },
-  jobs: { group: 'Workspace', title: 'Job Queue' },
+  bounties: { group: 'Overview', title: 'Bounties' },
+  studio: { group: 'Overview', title: 'Clip Studio' },
+  cost: { group: 'Overview', title: 'Cost & ROI' },
+  analytics: { group: 'Operations', title: 'Analytics' },
+  channels: { group: 'Operations', title: 'Channels' },
+  jobs: { group: 'Operations', title: 'Job Queue' },
 };
 
 export function Topbar({
@@ -37,6 +39,38 @@ export function Topbar({
 }: TopbarProps) {
   const crumb = SECTION_LABELS[active];
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [llmProvider, setLlmProvider] = useState<'gemini' | 'anthropic'>('gemini');
+  const [llmModel, setLlmModel] = useState('gemini-3.5-flash-lite');
+
+  useEffect(() => {
+    let activeReq = true;
+    fetch('/api/settings/llm')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { provider?: 'gemini' | 'anthropic'; model?: string } | null) => {
+        if (!activeReq || !data) return;
+        if (data.provider) setLlmProvider(data.provider);
+        if (data.model) setLlmModel(data.model);
+      })
+      .catch(() => {});
+    return () => {
+      activeReq = false;
+    };
+  }, []);
+
+  const handleModelChange = async (value: string) => {
+    const [provider, model] = value.split(':') as ['gemini' | 'anthropic', string];
+    setLlmProvider(provider);
+    setLlmModel(model);
+    try {
+      await fetch('/api/settings/llm', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, model }),
+      });
+    } catch {
+      // Offline fallback: local selection retained until server reconnects
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -70,8 +104,28 @@ export function Topbar({
         </nav>
       </div>
 
-      {/* Right: search + utility icons */}
+      {/* Right: LLM model selector + search + utility icons */}
       <div className="flex items-center gap-2">
+        <div className="hidden items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-1 md:flex">
+          <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+          <select
+            value={`${llmProvider}:${llmModel}`}
+            onChange={(e) => void handleModelChange(e.target.value)}
+            aria-label="Clip generation LLM model"
+            title="Switch LLM model (Gemini / Anthropic)"
+            className="bg-transparent text-[11.5px] font-medium text-[#111827] focus:outline-none"
+          >
+            <optgroup label="Google Gemini">
+              <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
+              <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
+            </optgroup>
+            <optgroup label="Anthropic Claude">
+              <option value="anthropic:claude-sonnet-5-6">Claude Sonnet 5.6</option>
+              <option value="anthropic:claude-haiku-5-5">Claude Haiku 5.5</option>
+            </optgroup>
+          </select>
+        </div>
+
         <div className="relative hidden sm:block">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
           <input

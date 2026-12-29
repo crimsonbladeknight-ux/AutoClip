@@ -4,9 +4,13 @@ import type {
   Clip,
   ClipPreset,
   ClipRecipe,
+  CostSummaryResponse,
   DailyMetricPoint,
+  ExploreBountiesResponse,
+  ModelCostRate,
   Publication,
   RevisionComment,
+  SourceHotspot,
   SubmissionStatus,
   WorkerJob,
 } from './types';
@@ -480,6 +484,82 @@ export async function apiRunDiskCleanup(): Promise<{
   freedBytes: number;
 }> {
   const res = await fetch('/api/retention/cleanup', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiExploreBounties(
+  q = '',
+  platform = 'youtube',
+): Promise<ExploreBountiesResponse> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (platform) params.set('platform', platform);
+  const res = await fetch(`/api/bounties/explore?${params.toString()}`, {
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiGetSourceHotspots(
+  sourceAssetId: string,
+): Promise<{ hotspots: SourceHotspot[] }> {
+  const res = await fetch(
+    `/api/source-assets/${encodeURIComponent(sourceAssetId)}/hotspots`,
+    { cache: 'no-store' },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiExtractSourceHotspots(
+  sourceAssetId: string,
+): Promise<{ hotspots: SourceHotspot[] }> {
+  const res = await fetch(
+    `/api/source-assets/${encodeURIComponent(sourceAssetId)}/extract-hotspots`,
+    { method: 'POST' },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiPatchHotspot(
+  hotspotId: string,
+  patch: { pinned?: boolean; excluded?: boolean },
+): Promise<SourceHotspot> {
+  const res = await fetch(`/api/hotspots/${encodeURIComponent(hotspotId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiGetCostSummary(): Promise<CostSummaryResponse> {
+  const res = await fetch('/api/cost/summary', { cache: 'no-store' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiGetCostRates(): Promise<{ rates: ModelCostRate[] }> {
+  const res = await fetch('/api/cost/rates', { cache: 'no-store' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiUpdateCostRate(payload: {
+  model: string;
+  inputPerMtokUsd: number;
+  outputPerMtokUsd: number;
+  cacheReadPerMtokUsd: number;
+}): Promise<{ rates: ModelCostRate[] }> {
+  const res = await fetch('/api/cost/rates', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }

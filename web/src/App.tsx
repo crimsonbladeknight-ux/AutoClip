@@ -5,9 +5,10 @@ import { DashboardView } from './views/DashboardView';
 import { SplitStudioView } from './views/SplitStudioView';
 import {
   AnalyticsView,
-  BountiesView,
   ChannelsView,
 } from './views/WorkspaceViews';
+import { BountiesView } from './views/BountiesView';
+import { CostView } from './views/CostView';
 import { JobQueueView } from './views/JobQueueView';
 import {
   apiAddRevisionComment,
@@ -59,6 +60,12 @@ export function App() {
     'connecting' | 'live' | 'offline'
   >('connecting');
   const [selectedClipId, setSelectedClipId] = useState<string>('');
+  const [plannedBountyId, setPlannedBountyId] = useState<string | undefined>(
+    undefined,
+  );
+  const [plannedSourceAssetId, setPlannedSourceAssetId] = useState<
+    string | undefined
+  >(undefined);
 
   const refreshState = useCallback(async () => {
     try {
@@ -243,8 +250,17 @@ export function App() {
               }}
               searchActive={Boolean(q)}
               onClearSearch={() => setSearch('')}
+              plannedBountyId={plannedBountyId}
+              plannedSourceAssetId={plannedSourceAssetId}
+              onGenerateClips={async (bountyId, sourceAssetId) => {
+                const { jobId } = await apiGenerateClips(bountyId, sourceAssetId);
+                await refreshState();
+                return `Queued durable 3×2 clip generation pipeline (${jobId}).`;
+              }}
             />
           )}
+
+          {active === 'cost' && <CostView />}
 
           {active === 'analytics' && (
             <AnalyticsView
@@ -275,6 +291,13 @@ export function App() {
           {active === 'bounties' && (
             <BountiesView
               bounties={visibleBounties}
+              clips={clips}
+              publications={publications}
+              onPlanClipsInStudio={(bountyId, sourceAssetId) => {
+                setPlannedBountyId(bountyId);
+                setPlannedSourceAssetId(sourceAssetId);
+                setActive('studio');
+              }}
               onConnectContentRewards={async () => {
                 const { authUrl } = await apiStartContentRewardsOAuth();
                 window.open(authUrl, '_blank', 'noopener,noreferrer');

@@ -3,6 +3,7 @@ import {
   BarChart3,
   ChevronsUpDown,
   Columns2,
+  DollarSign,
   FolderKanban,
   LayoutDashboard,
   Tv,
@@ -24,9 +25,10 @@ const OVERVIEW_ITEMS: Array<{
   label: string;
   icon: typeof LayoutDashboard;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'studio', label: 'Split Studio', icon: Columns2 },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+  { id: 'bounties', label: 'Bounties', icon: FolderKanban },
+  { id: 'studio', label: 'Clip Studio', icon: Columns2 },
+  { id: 'cost', label: 'Cost & ROI', icon: DollarSign },
 ];
 
 const WORKSPACE_ITEMS: Array<{
@@ -34,7 +36,7 @@ const WORKSPACE_ITEMS: Array<{
   label: string;
   icon: typeof FolderKanban;
 }> = [
-  { id: 'bounties', label: 'Bounties', icon: FolderKanban },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'channels', label: 'Channels', icon: Tv },
   { id: 'jobs', label: 'Job Queue', icon: Activity },
 ];

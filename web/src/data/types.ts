@@ -1,10 +1,94 @@
 export type NavSection =
   | 'dashboard'
-  | 'studio'
-  | 'analytics'
   | 'bounties'
+  | 'studio'
+  | 'cost'
+  | 'analytics'
   | 'channels'
   | 'jobs';
+
+export interface ExploreBountyItem {
+  id: string;
+  title: string;
+  url: string;
+  cpmCents: number;
+  budgetCents: number | null;
+  remainingBudgetCents: number | null;
+  platforms: string[];
+  summary: string;
+}
+
+export interface ExploreBountiesResponse {
+  items: ExploreBountyItem[];
+  sourceUrl: string;
+  fetchedAt: string;
+  fallbackOnly?: boolean;
+}
+
+export interface SourceHotspot {
+  id: string;
+  sourceAssetId: string;
+  startSec: number;
+  endSec: number;
+  score: number;
+  signalType: 'comment_cluster' | 'heatmap' | 'hybrid';
+  commentCount: number;
+  totalLikes: number;
+  totalReplies: number;
+  heatmapValue: number | null;
+  sampleComment: string | null;
+  pinned: boolean;
+  excluded: boolean;
+}
+
+export interface CostSummaryResponse {
+  totals: {
+    totalCostUsd: number;
+    totalCostNanodollars: number;
+    totalEarningsUsd: number;
+    netRoiUsd: number;
+    roiMultiple: number | null;
+    totalCalls: number;
+    totalInputTokens: number;
+    totalOutputTokens: number;
+  };
+  byModel: Array<{
+    provider: string;
+    model: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number;
+  }>;
+  byBounty: Array<{
+    bountyId: string;
+    bountyName: string;
+    costUsd: number;
+    earningsUsd: number;
+    netRoiUsd: number;
+    clipCount: number;
+  }>;
+  byClip: Array<{
+    clipId: string;
+    bountyId: string;
+    hook: string;
+    status: string;
+    views: number;
+    costUsd: number;
+    earningsUsd: number;
+    netRoiUsd: number;
+    versionCount: number;
+  }>;
+}
+
+export interface ModelCostRate {
+  model: string;
+  provider: string;
+  inputPerMtokUsd: number;
+  outputPerMtokUsd: number;
+  cacheReadPerMtokUsd: number;
+  isOverride: boolean;
+}
 
 export type BountyStatus = 'active' | 'paused' | 'archived' | 'budget_exhausted';
 export type BountyType = 'cpm' | 'per_post' | 'pool';

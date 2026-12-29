@@ -12,6 +12,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
+import { HotspotTimelinePanel } from '../components/HotspotTimelinePanel';
 import type {
   Bounty,
   Channel,
@@ -44,6 +45,9 @@ interface SplitStudioViewProps {
   ) => Promise<{ ok: boolean; message: string }> | { ok: boolean; message: string };
   searchActive?: boolean;
   onClearSearch?: () => void;
+  plannedBountyId?: string;
+  plannedSourceAssetId?: string;
+  onGenerateClips?: (bountyId: string, sourceAssetId: string) => Promise<string>;
 }
 
 function fmtSec(ms: number) {
@@ -67,6 +71,9 @@ export function SplitStudioView({
   onApproveAndPublish,
   searchActive,
   onClearSearch,
+  plannedBountyId,
+  plannedSourceAssetId,
+  onGenerateClips,
 }: SplitStudioViewProps) {
   const [bountyFilter, setBountyFilter] = useState<string>('all');
   const [playing, setPlaying] = useState(false);
@@ -154,12 +161,20 @@ export function SplitStudioView({
       <div className="space-y-4">
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
-            Split Studio
+            Clip Studio
           </h1>
           <p className="mt-0.5 text-[13px] text-[#525C6E]">
-            Compare 9:16 Clip Versions side-by-side, leave Revision Comments, apply targeted edits or re-makes, and approve for YouTube Shorts.
+            Inspect Source Asset hotspots, generate non-duplicate 9:16 Clip Versions, leave Revision Comments, and approve for YouTube Shorts.
           </p>
         </div>
+        {onGenerateClips && (
+          <HotspotTimelinePanel
+            bounties={bounties}
+            initialBountyId={plannedBountyId}
+            initialSourceAssetId={plannedSourceAssetId}
+            onGenerateClips={onGenerateClips}
+          />
+        )}
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-10 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
           <p className="text-[13px] text-[#525C6E]">
             {searchActive
@@ -287,7 +302,7 @@ export function SplitStudioView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
-            Split Studio
+            Clip Studio
           </h1>
           <p className="mt-0.5 text-[13px] text-[#6B7280]">
             Compare 9:16 Clip Versions side-by-side, leave Revision Comments, apply targeted edits or re-makes, and approve for YouTube Shorts.
@@ -310,6 +325,15 @@ export function SplitStudioView({
           </select>
         </div>
       </div>
+
+      {onGenerateClips && (
+        <HotspotTimelinePanel
+          bounties={bounties}
+          initialBountyId={plannedBountyId ?? activeClip.bountyId}
+          initialSourceAssetId={plannedSourceAssetId ?? activeClip.sourceAssetId}
+          onGenerateClips={onGenerateClips}
+        />
+      )}
 
       {feedback && (
         <div
