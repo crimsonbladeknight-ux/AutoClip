@@ -210,9 +210,20 @@ export interface Publication {
 
 export interface WorkerJob {
   id: string;
-  lane: 'transcribe' | 'render' | 'upload' | 'submit_cr' | 'stats';
+  lane:
+    | 'download'
+    | 'transcribe'
+    | 'llm_select'
+    | 'render'
+    | 'upload'
+    | 'submit_cr'
+    | 'poll_stats'
+    | 'sync_cr'
+    | 'stats';
   label: string;
-  status: 'running' | 'queued' | 'done' | 'retrying';
+  status: 'running' | 'queued' | 'done' | 'retrying' | 'failed';
+  attempts: number;
+  lastError: string | null;
   detail: string;
   updatedAt: string;
 }

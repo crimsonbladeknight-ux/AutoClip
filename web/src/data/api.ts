@@ -196,23 +196,31 @@ export async function fetchLiveState(): Promise<LiveAppState> {
     };
   });
 
-  const jobs: WorkerJob[] = raw.jobs.map((j) => ({
-    id: String(j.id),
-    lane: (j.lane as WorkerJob['lane']) ?? 'stats',
-    label: `${String(j.lane)} · ${String(j.id)}`,
-    status:
-      j.status === 'completed'
+  const jobs: WorkerJob[] = raw.jobs.map((j) => {
+    const rawStatus = String(j.status ?? 'queued');
+    const mappedStatus: WorkerJob['status'] =
+      rawStatus === 'completed'
         ? 'done'
-        : j.status === 'running'
+        : rawStatus === 'running'
           ? 'running'
-          : j.status === 'queued'
+          : rawStatus === 'queued'
             ? 'queued'
-            : 'retrying',
-    detail: j.lastError
-      ? String(j.lastError)
-      : `Attempts: ${Number(j.attempts ?? 0)}`,
-    updatedAt: String(j.updatedAt ?? ''),
-  }));
+            : rawStatus === 'failed' || rawStatus === 'dead'
+              ? 'failed'
+              : 'retrying';
+    const attempts = Number(j.attempts ?? 0);
+    const lastError = j.lastError ? String(j.lastError) : null;
+    return {
+      id: String(j.id),
+      lane: (j.lane as WorkerJob['lane']) ?? 'stats',
+      label: `${String(j.lane)} · ${String(j.id)}`,
+      status: mappedStatus,
+      attempts,
+      lastError,
+      detail: lastError ?? `Attempts: ${attempts}`,
+      updatedAt: String(j.updatedAt ?? ''),
+    };
+  });
 
   // Derive daily metrics strictly from real SQLite publications (no mock points)
   const byDay = new Map<string, DailyMetricPoint>();
