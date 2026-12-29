@@ -9,6 +9,9 @@ import {
   type VisualPreset,
 } from '../domain/clip-state-machine.ts';
 import { JobExecutionError, type WorkerRunner } from '../worker/runner.ts';
+import type { GoogleDriveCloudStorageAdapter } from '../adapters/google-drive-storage.ts';
+import { listSourceHotspots } from './hotspot-service.ts';
+
 
 const PRESET_ROTATION: Array<{ preset: VisualPreset; accentColor: string; label: string }> = [
   { preset: 'bold-pop', accentColor: '#FACC15', label: 'bold-pop active-word captions' },
@@ -121,7 +124,10 @@ export function unlockClipDedup(params: {
   params.worker.emitEvent('state.changed', { reason: 'clip.dedup_unlocked', clipId: params.clipId });
 }
 
-export function registerClipPipelineHandlers(worker: WorkerRunner): void {
+export function registerClipPipelineHandlers(
+  worker: WorkerRunner,
+  googleDrive?: GoogleDriveCloudStorageAdapter,
+): void {
   const paths = mediaPaths(worker.mediaRoot);
 
   // Stage 1: Phase 1 audio-only download
@@ -218,13 +224,35 @@ export function registerClipPipelineHandlers(worker: WorkerRunner): void {
     };
     const transcriptText = rawTranscript.words.map((w) => w.word).join(' ');
 
-    const rules = JSON.parse(bounty.rules_json) as { minSec?: number; maxSec?: number };
+    const rules = JSON.parse(bounty.rules_json) as Record<string, unknown> & {
+      minSec?: number;
+      maxSec?: number;
+    };
     const minSec = Number(rules.minSec ?? 15);
     const maxSec = Number(rules.maxSec ?? 60);
 
+    // Feed non-excluded Source Hotspots (pinned first, then highest engagement score) into LLM prompt
+    const activeHotspots = listSourceHotspots(ctx.db, payload.sourceAssetId)
+      .filter((h) => !h.excluded)
+      .slice(0, 12);
+    const enrichedRulesJson =
+      activeHotspots.length > 0
+        ? JSON.stringify({
+            ...rules,
+            priorityHotspots: activeHotspots.map((h) => ({
+              startSec: h.startSec,
+              endSec: h.endSec,
+              pinned: h.pinned,
+              signalType: h.signalType,
+              score: h.score,
+              sampleComment: h.sampleComment,
+            })),
+          })
+        : bounty.rules_json;
+
     const candidates = await ctx.adapters.llmSelector.selectClips({
       transcript: transcriptText,
-      rulesJson: bounty.rules_json,
+      rulesJson: enrichedRulesJson,
       count: payload.clipCount,
     });
 
@@ -399,11 +427,31 @@ export function registerClipPipelineHandlers(worker: WorkerRunner): void {
         outPath,
       });
 
-      ctx.db.db
-        .prepare(
-          `UPDATE clip_versions SET status = 'pending_approval', video_path = ?, error_message = NULL WHERE id = ?`,
-        )
-        .run(outPath, payload.clipVersionId);
+      if (googleDrive && (await googleDrive.isConnected())) {
+        const uploaded = await googleDrive.uploadClipFile({
+          localPath: outPath,
+          key: `versions/${payload.clipId}/${payload.clipVersionId}.mp4`,
+        });
+        // Also remove temporary downloaded section clip from local disk
+        await fs.unlink(sectionPath).catch(() => undefined);
+        ctx.db.db
+          .prepare(
+            `UPDATE clip_versions
+             SET status = 'pending_approval',
+                 video_path = CASE WHEN ? = 1 THEN NULL ELSE ? END,
+                 cloud_storage_key = ?,
+                 cloud_storage_url = ?,
+                 error_message = NULL
+             WHERE id = ?`,
+          )
+          .run(uploaded.deletedLocal ? 1 : 0, outPath, uploaded.key, uploaded.url, payload.clipVersionId);
+      } else {
+        ctx.db.db
+          .prepare(
+            `UPDATE clip_versions SET status = 'pending_approval', video_path = ?, error_message = NULL WHERE id = ?`,
+          )
+          .run(outPath, payload.clipVersionId);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       ctx.db.db

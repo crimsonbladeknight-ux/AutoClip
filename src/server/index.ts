@@ -35,6 +35,11 @@ import { registerClipPipelineHandlers } from '../app/clip-pipeline.ts';
 import { handleClipRoutes } from './routes-clips.ts';
 import { handleRevisionRoutes } from './routes-revisions.ts';
 import { handleRetentionRoutes } from './routes-retention.ts';
+import { createV2RouteHandler } from './routes-v2.ts';
+import { createCloudStorageFromEnv } from '../adapters/cloud-storage.ts';
+import { GoogleDriveCloudStorageAdapter } from '../adapters/google-drive-storage.ts';
+import { WhopBountiesAdapter } from '../adapters/whop-bounties.ts';
+import { recordCostLedgerEntry } from '../app/cost-service.ts';
 
 export interface AutoClipServerOptions {
   dbPath?: string;
@@ -86,10 +91,19 @@ export async function createAutoClipServer(
   const port = options.port ?? 4310;
 
   const envConfig = loadStaticEnv(envFilePath);
+  const db = new AutoClipDb(dbPath);
   const secretsStore = new WindowsDpapiSecretStore(tokensDir);
+  let clockNowMs = () => Date.now();
   const llmRouter = new SwitchableLlmSelectorAdapter({
     geminiApiKey: envConfig.geminiApiKey,
     anthropicApiKey: envConfig.anthropicApiKey ?? '',
+    onUsage: (event) => {
+      try {
+        recordCostLedgerEntry(db, event, new Date(clockNowMs()).toISOString());
+      } catch {
+        // Never fail an LLM operation if cost metering fails
+      }
+    },
   });
   const adapters: ExternalAdapters =
     options.adapters ??
@@ -108,10 +122,22 @@ export async function createAutoClipServer(
         secrets: secretsStore,
       }),
     });
+  clockNowMs = () => adapters.clock.nowMs();
 
-  const db = new AutoClipDb(dbPath);
+  const googleDrive = new GoogleDriveCloudStorageAdapter({
+    clientId: envConfig.youtubeClientId,
+    clientSecret: envConfig.youtubeClientSecret,
+    secrets: adapters.secrets,
+    folderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
+    deleteLocalAfterUpload: process.env.GOOGLE_DRIVE_KEEP_LOCAL !== 'true',
+  });
+  const whopBounties = new WhopBountiesAdapter({
+    secrets: adapters.secrets,
+    envApiKey: process.env.WHOP_API_KEY,
+    envCompanyId: process.env.WHOP_COMPANY_ID,
+  });
   const worker = new WorkerRunner({ db, adapters, mediaRoot });
-  registerClipPipelineHandlers(worker);
+  registerClipPipelineHandlers(worker, googleDrive);
 
   worker.registerHandler('sync_cr', async (_job, ctx) => {
     await syncJoinedBounties({ db: ctx.db, adapters: ctx.adapters });
@@ -149,7 +175,13 @@ export async function createAutoClipServer(
       clipVersionId: string;
       channelId: string;
     };
-    const res = await executeUploadJob({ db: ctx.db, adapters: ctx.adapters, payload });
+    const res = await executeUploadJob({
+      db: ctx.db,
+      adapters: ctx.adapters,
+      googleDrive,
+      mediaRoot,
+      payload,
+    });
     if (!res.ok) {
       const err = new Error(res.message) as Error & { errorKind?: string };
       err.errorKind = res.errorKind;
@@ -178,6 +210,16 @@ export async function createAutoClipServer(
   const handleSettingsRoutes = createSettingsRouteHandler({
     llmRouter,
     worker,
+  });
+  const cloudStorage = createCloudStorageFromEnv(process.env);
+  const handleV2Routes = createV2RouteHandler({
+    db,
+    clock: adapters.clock,
+    worker,
+    adapters,
+    cloudStorage,
+    googleDrive,
+    whop: whopBounties,
   });
   const sseClients = new Set<http.ServerResponse>();
 
@@ -260,7 +302,7 @@ export async function createAutoClipServer(
       };
 
       if (await handleBountyRoutes(routeCtx)) return;
-      if (await handleClipRoutes(routeCtx)) return;
+      if (await handleClipRoutes({ ...routeCtx, googleDrive })) return;
       if (await handleRevisionRoutes(routeCtx)) return;
       if (await handleRetentionRoutes({ ...routeCtx, mediaRoot })) return;
 
@@ -279,6 +321,11 @@ export async function createAutoClipServer(
       if (await handleSettingsRoutes(req, res, reqUrl, method)) {
         return;
       }
+
+      if (await handleV2Routes(req, res, reqUrl, method)) {
+        return;
+      }
+
 
       if (method === 'POST' && pathname === '/api/channels') {
         const body = await readJsonBody(req);
