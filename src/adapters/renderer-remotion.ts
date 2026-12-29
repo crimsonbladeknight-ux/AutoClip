@@ -18,13 +18,66 @@ export interface RenderRecipe {
   showHookBanner?: boolean;
 }
 
+function hexToAssColor(hex: string): string {
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '&H0015CCFA';
+  const r = clean.slice(0, 2);
+  const g = clean.slice(2, 4);
+  const b = clean.slice(4, 6);
+  return `&H00${b}${g}${r}`.toUpperCase();
+}
+
+function formatAssTime(totalSec: number): string {
+  const clamped = Math.max(0, totalSec);
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = Math.floor(clamped % 60);
+  const cs = Math.floor((clamped - Math.floor(clamped)) * 100);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+export function buildHookAssSubtitle(recipe: RenderRecipe, durationSec: number): string {
+  const accent = hexToAssColor(recipe.accentColor || '#FACC15');
+  const fontSize = recipe.fontSize === 'xl' ? 76 : recipe.fontSize === 'md' ? 54 : 64;
+  const alignment = recipe.preset === 'split-focus' ? 2 : 8;
+  const marginV = recipe.preset === 'split-focus' ? 260 : 210;
+  const safeHook = (recipe.hook || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[{}\\]/g, '')
+    .trim();
+
+  return [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    'PlayResX: 1080',
+    'PlayResY: 1920',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Hook,Arial,${fontSize},${accent},&H00FFFFFF,&H00111827,&H96000000,1,0,0,0,100,100,0,0,3,6,2,${alignment},72,72,${marginV},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...(safeHook && recipe.showHookBanner !== false
+      ? [`Dialogue: 0,${formatAssTime(0)},${formatAssTime(Math.max(1, durationSec))},Hook,,0,0,0,,${safeHook}`]
+      : []),
+    '',
+  ].join('\n');
+}
+
 export function buildFfmpegVerticalArgs(params: {
   sourceSectionPath: string;
   outPath: string;
   durationSec: number;
+  assSubtitlePath?: string;
   useNvenc?: boolean;
 }): string[] {
   const codec = params.useNvenc ? 'h264_nvenc' : 'libx264';
+  const filters = ['scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920'];
+  if (params.assSubtitlePath) {
+    const escaped = params.assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:');
+    filters.push(`ass='${escaped}'`);
+  }
   return [
     '-y',
     '-i',
@@ -32,7 +85,7 @@ export function buildFfmpegVerticalArgs(params: {
     '-t',
     String(Math.max(1, params.durationSec)),
     '-vf',
-    'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
+    filters.join(','),
     '-c:v',
     codec,
     '-b:v',
@@ -102,12 +155,19 @@ export class RemotionClipRendererAdapter implements ClipRendererAdapter {
     }
 
     const durationSec = Math.max(1, (recipe.endMs - recipe.startMs) / 1000);
-    const args = buildFfmpegVerticalArgs({
-      sourceSectionPath: input.sourceSectionPath,
-      outPath: input.outPath,
-      durationSec,
-      useNvenc: false,
-    });
-    await execFileAsync(this.ffmpegBin, args);
+    const assPath = `${input.outPath}.ass`;
+    await fs.writeFile(assPath, buildHookAssSubtitle(recipe, durationSec), 'utf8');
+    try {
+      const args = buildFfmpegVerticalArgs({
+        sourceSectionPath: input.sourceSectionPath,
+        outPath: input.outPath,
+        durationSec,
+        assSubtitlePath: assPath,
+        useNvenc: false,
+      });
+      await execFileAsync(this.ffmpegBin, args);
+    } finally {
+      await fs.unlink(assPath).catch(() => undefined);
+    }
   }
 }

@@ -1,10 +1,19 @@
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { MediaDownloaderAdapter } from '../infra/schema.ts';
 
 const execFileAsync = promisify(execFile);
+
+export function resolveVenvBinary(binName: string, cwd = process.cwd()): string {
+  const winCandidate = path.join(cwd, '.venv', 'Scripts', `${binName}.exe`);
+  if (existsSync(winCandidate)) return winCandidate;
+  const posixCandidate = path.join(cwd, '.venv', 'bin', binName);
+  if (existsSync(posixCandidate)) return posixCandidate;
+  return process.platform === 'win32' ? `${binName}.exe` : binName;
+}
 
 export function formatYtDlpTimestamp(totalSec: number): string {
   const clamped = Math.max(0, Math.floor(totalSec));
@@ -75,7 +84,7 @@ export class YtDlpMediaDownloaderAdapter implements MediaDownloaderAdapter {
     ffmpegBin?: string;
     cookiesPath?: string;
   }) {
-    this.ytDlpBin = options?.ytDlpBin ?? 'yt-dlp.exe';
+    this.ytDlpBin = options?.ytDlpBin ?? resolveVenvBinary('yt-dlp');
     this.ffprobeBin = options?.ffprobeBin ?? 'ffprobe.exe';
     this.ffmpegBin = options?.ffmpegBin ?? 'ffmpeg.exe';
     this.cookiesPath = options?.cookiesPath;
