@@ -41,7 +41,7 @@ interface SplitStudioViewProps {
     versionId: string,
     channelId: string,
     opts: { confirmCrossChannel: boolean; overrideUnlinked: boolean },
-  ) => { ok: boolean; message: string };
+  ) => Promise<{ ok: boolean; message: string }> | { ok: boolean; message: string };
   searchActive?: boolean;
   onClearSearch?: () => void;
 }
@@ -151,21 +151,31 @@ export function SplitStudioView({
 
   if (!activeClip) {
     return (
-      <div className="rounded-xl border border-[#E5E7EB] bg-white p-10 text-center">
-        <p className="text-[13px] text-[#525C6E]">
-          {searchActive
-            ? 'No Clips match your current search filter.'
-            : 'No Clips generated yet. Go to Bounties to attach a Source Asset and generate Clip Versions.'}
-        </p>
-        {searchActive && onClearSearch && (
-          <button
-            type="button"
-            onClick={onClearSearch}
-            className="mt-3 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
-          >
-            Clear search
-          </button>
-        )}
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
+            Split Studio
+          </h1>
+          <p className="mt-0.5 text-[13px] text-[#525C6E]">
+            Compare 9:16 Clip Versions side-by-side, leave Revision Comments, apply targeted edits or re-makes, and approve for YouTube Shorts.
+          </p>
+        </div>
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-10 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <p className="text-[13px] text-[#525C6E]">
+            {searchActive
+              ? 'No Clips match your current search filter.'
+              : 'No Clips generated yet. Go to Bounties to attach a Source Asset and generate Clip Versions.'}
+          </p>
+          {searchActive && onClearSearch && (
+            <button
+              type="button"
+              onClick={onClearSearch}
+              className="mt-3 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+            >
+              Clear search
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -262,8 +272,8 @@ export function SplitStudioView({
     });
   };
 
-  const handlePublish = () => {
-    const res = onApproveAndPublish(
+  const handlePublish = async () => {
+    const res = await onApproveAndPublish(
       activeClip.id,
       focusedVer.id,
       targetChannelId,

@@ -21,23 +21,64 @@ export function AnalyticsView({
   publications,
   bounties,
   channels,
+  onPollStats,
+  onSyncPayouts,
   onSynthesizeFromComments,
 }: {
   publications: Publication[];
   bounties: Bounty[];
   channels: Channel[];
+  onPollStats: () => Promise<string>;
+  onSyncPayouts: () => Promise<string>;
   onSynthesizeFromComments: (pub: Publication) => void;
 }) {
+  const [notice, setNotice] = useState<string | null>(null);
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
-          Analytics &amp; Publications
-        </h1>
-        <p className="mt-0.5 text-[13px] text-[#6B7280]">
-          Live Publications persisted in SQLite — YouTube Shorts views, 30-minute Content Rewards submission status, and estimated net earnings.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
+            Analytics &amp; Publications
+          </h1>
+          <p className="mt-0.5 text-[13px] text-[#6B7280]">
+            Live Publications persisted in SQLite — YouTube Shorts views, 30-minute Content Rewards submission status, and estimated net earnings.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                setNotice(await onPollStats());
+              } catch (err) {
+                setNotice(err instanceof Error ? err.message : String(err));
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#374151] hover:bg-[#F9FAFB]"
+          >
+            Poll YouTube Views
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                setNotice(await onSyncPayouts());
+              } catch (err) {
+                setNotice(err instanceof Error ? err.message : String(err));
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 text-[12px] font-semibold text-white hover:bg-indigo-600"
+          >
+            Sync Payouts
+          </button>
+        </div>
       </div>
+
+      {notice && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-[13px] text-indigo-900">
+          {notice}
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         {publications.length === 0 ? (
@@ -139,6 +180,7 @@ export function BountiesView({
   onCreateBounty,
   onToggleStatus,
   onAttachSource,
+  onGenerateClips,
 }: {
   bounties: Bounty[];
   onConnectContentRewards: () => Promise<void>;
@@ -152,6 +194,7 @@ export function BountiesView({
   }) => Promise<void>;
   onToggleStatus: (bountyId: string) => Promise<void>;
   onAttachSource: (bountyId: string, sourceInput: string) => Promise<string>;
+  onGenerateClips: (bountyId: string, sourceAssetId: string) => Promise<string>;
 }) {
   const [name, setName] = useState('');
   const [cpmDollars, setCpmDollars] = useState('1.50');
@@ -349,8 +392,27 @@ export function BountiesView({
                   {b.sourceAssets.length} Source Asset(s)
                 </div>
                 {b.sourceAssets.map((a) => (
-                  <div key={a.id} className="mt-1 truncate font-mono text-[11px] text-[#6B7280]">
-                    {a.url}
+                  <div
+                    key={a.id}
+                    className="mt-1.5 flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate font-mono text-[11px] text-[#6B7280]">
+                      {a.url || a.title}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={b.status !== 'active'}
+                      onClick={async () => {
+                        try {
+                          setNotice(await onGenerateClips(b.id, a.id));
+                        } catch (err) {
+                          setNotice(err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                      className="shrink-0 rounded-md bg-[#111827] px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-[#1F2937] disabled:opacity-40"
+                    >
+                      Generate Clips (3×2)
+                    </button>
                   </div>
                 ))}
               </div>
@@ -392,10 +454,12 @@ export function BountiesView({
 /* ── Channels View ───────────────────────────────────────────────────────── */
 export function ChannelsView({
   channels,
+  onConnectYouTube,
   onCreateChannel,
   onToggleLinked,
 }: {
   channels: Channel[];
+  onConnectYouTube: () => Promise<void>;
   onCreateChannel: (input: {
     name: string;
     youtubeChannelId: string;
@@ -430,15 +494,25 @@ export function ChannelsView({
             Connected YouTube Brand Channels persisted in SQLite (1 DPAPI-encrypted refresh token per Channel).
           </p>
         </div>
-        <a
-          href="https://contentrewards.com/"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#374151] hover:bg-[#F9FAFB]"
-        >
-          Manage Content Rewards links
-          <ExternalLink className="h-3 w-3 text-[#9CA3AF]" />
-        </a>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void onConnectYouTube()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-indigo-600"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Connect YouTube Channel (OAuth)
+          </button>
+          <a
+            href="https://contentrewards.com/"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#374151] hover:bg-[#F9FAFB]"
+          >
+            Manage Content Rewards links
+            <ExternalLink className="h-3 w-3 text-[#9CA3AF]" />
+          </a>
+        </div>
       </div>
 
       <form

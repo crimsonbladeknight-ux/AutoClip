@@ -12,13 +12,18 @@ import {
 import {
   apiAddRevisionComment,
   apiApplyRevisionChanges,
+  apiApprovePublish,
   apiAttachSourceAsset,
   apiCreateBounty,
   apiCreateChannel,
+  apiGenerateClips,
+  apiPollStats,
   apiRejectClip,
   apiRemakeClipVersion,
   apiStartContentRewardsOAuth,
+  apiStartYouTubeOAuth,
   apiSyncBounties,
+  apiSyncPayouts,
   apiToggleBountyStatus,
   apiToggleChannelLinked,
   fetchLiveState,
@@ -216,11 +221,22 @@ export function App() {
               onRejectClip={(clipId) => {
                 void apiRejectClip(clipId).then(() => refreshState());
               }}
-              onApproveAndPublish={() => ({
-                ok: false,
-                message:
-                  'Approval & YouTube upload wires in Ticket 06 once a Clip Version is rendered.',
-              })}
+              onApproveAndPublish={async (
+                clipId,
+                versionId,
+                channelId,
+                opts,
+              ) => {
+                const res = await apiApprovePublish({
+                  clipId,
+                  clipVersionId: versionId,
+                  channelId,
+                  confirmCrossChannel: opts.confirmCrossChannel,
+                  overrideUnlinked: opts.overrideUnlinked,
+                });
+                await refreshState();
+                return { ok: res.ok, message: res.message ?? 'Done' };
+              }}
               searchActive={Boolean(q)}
               onClearSearch={() => setSearch('')}
             />
@@ -231,6 +247,16 @@ export function App() {
               publications={visiblePublications}
               bounties={bounties}
               channels={channels}
+              onPollStats={async () => {
+                const r = await apiPollStats(true);
+                await refreshState();
+                return `Polled ${r.polledCount} Publication(s) in ${r.chunks} batch call(s).`;
+              }}
+              onSyncPayouts={async () => {
+                const r = await apiSyncPayouts();
+                await refreshState();
+                return `Synced ${r.syncedCount} Content Rewards payout(s).`;
+              }}
               onSynthesizeFromComments={() => setActive('studio')}
             />
           )}
@@ -265,12 +291,21 @@ export function App() {
                 await refreshState();
                 return `Attached Source Asset to Bounty (persisted in SQLite).`;
               }}
+              onGenerateClips={async (bountyId, sourceAssetId) => {
+                const { jobId } = await apiGenerateClips(bountyId, sourceAssetId);
+                await refreshState();
+                return `Queued durable 3×2 clip generation pipeline (${jobId}).`;
+              }}
             />
           )}
 
           {active === 'channels' && (
             <ChannelsView
               channels={channels}
+              onConnectYouTube={async () => {
+                const { authUrl } = await apiStartYouTubeOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
               onCreateChannel={async (input) => {
                 await apiCreateChannel(input);
                 await refreshState();

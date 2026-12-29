@@ -381,3 +381,78 @@ export async function apiRejectClip(clipId: string) {
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+export async function apiStartYouTubeOAuth(): Promise<{ authUrl: string }> {
+  const res = await fetch('/api/auth/youtube/start', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiGenerateClips(
+  bountyId: string,
+  sourceAssetId: string,
+  clipCount = 3,
+  versionsPerClip = 2,
+): Promise<{ jobId: string }> {
+  const res = await fetch(
+    `/api/bounties/${encodeURIComponent(bountyId)}/generate-clips`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceAssetId, clipCount, versionsPerClip }),
+    },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiApprovePublish(input: {
+  clipId: string;
+  clipVersionId: string;
+  channelId: string;
+  confirmCrossChannel: boolean;
+  overrideUnlinked: boolean;
+}): Promise<{ ok: boolean; message?: string; mode?: string; publicationId?: string; reason?: string }> {
+  const res = await fetch('/api/publish/approve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    message?: string;
+    mode?: string;
+    publicationId?: string;
+    reason?: string;
+    error?: string;
+  };
+  if (!res.ok || data.ok === false) {
+    return {
+      ok: false,
+      message: data.message ?? data.reason ?? data.error ?? `Publish failed (${res.status})`,
+    };
+  }
+  return {
+    ok: true,
+    mode: data.mode,
+    publicationId: data.publicationId,
+    message:
+      data.mode === 'export_draft'
+        ? `Approved & exported MP4 draft (${data.publicationId}).`
+        : `Queued YouTube upload + auto-submit (${data.publicationId}).`,
+  };
+}
+
+export async function apiPollStats(force = false): Promise<{ polledCount: number; chunks: number }> {
+  const res = await fetch(`/api/tracking/poll-stats${force ? '?force=1' : ''}`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiSyncPayouts(): Promise<{ syncedCount: number }> {
+  const res = await fetch('/api/tracking/sync-payouts', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
