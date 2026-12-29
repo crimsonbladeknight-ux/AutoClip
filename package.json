@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "start:server": "node --experimental-strip-types src/server/index.ts",
-    "test": "node --experimental-strip-types --test src/domain/clip-state-machine.test.ts src/domain/earnings-and-tracking.test.ts src/infra/quota-and-jobs.test.ts src/infra/schema.test.ts src/infra/db.test.ts src/server/app.test.ts src/app/bounty-sync.test.ts src/app/clip-pipeline.test.ts src/app/revision-service.test.ts src/adapters/youtube.test.ts src/app/publish-service.test.ts src/app/submission-service.test.ts src/app/tracking-service.test.ts"
+    "test": "node --experimental-strip-types --test src/domain/clip-state-machine.test.ts src/domain/earnings-and-tracking.test.ts src/infra/quota-and-jobs.test.ts src/infra/schema.test.ts src/infra/db.test.ts src/server/app.test.ts src/app/bounty-sync.test.ts src/app/clip-pipeline.test.ts src/app/revision-service.test.ts src/adapters/youtube.test.ts src/adapters/llm-router.test.ts src/app/publish-service.test.ts src/app/submission-service.test.ts src/app/tracking-service.test.ts src/app/retention-and-comments.test.ts"
   }
 }

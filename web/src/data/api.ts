@@ -18,6 +18,7 @@ export interface LiveAppState {
   publications: Publication[];
   jobs: WorkerJob[];
   dailyMetrics: DailyMetricPoint[];
+  quota: Record<string, number>;
   freeDiskBytes: number;
   diskPaused: boolean;
   serverTime: string;
@@ -47,6 +48,7 @@ export async function fetchLiveState(): Promise<LiveAppState> {
     publications: Array<Record<string, unknown>>;
     submissions: Array<Record<string, unknown>>;
     jobs: Array<Record<string, unknown>>;
+    quota?: Record<string, number>;
     freeDiskBytes: number;
     diskPaused: boolean;
     serverTime: string;
@@ -236,6 +238,7 @@ export async function fetchLiveState(): Promise<LiveAppState> {
     publications,
     jobs,
     dailyMetrics: [...byDay.values()],
+    quota: raw.quota ?? {},
     freeDiskBytes: Number(raw.freeDiskBytes ?? 0),
     diskPaused: Boolean(raw.diskPaused),
     serverTime: String(raw.serverTime ?? new Date().toISOString()),
@@ -453,6 +456,30 @@ export async function apiPollStats(force = false): Promise<{ polledCount: number
 
 export async function apiSyncPayouts(): Promise<{ syncedCount: number }> {
   const res = await fetch('/api/tracking/sync-payouts', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiSynthesizeComments(
+  publicationId: string,
+): Promise<{ clipId: string; clipVersionId: string; commentsFetched: number }> {
+  const res = await fetch(
+    `/api/publications/${encodeURIComponent(publicationId)}/synthesize-comments`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ maxPages: 2 }),
+    },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiRunDiskCleanup(): Promise<{
+  deletedCount: number;
+  freedBytes: number;
+}> {
+  const res = await fetch('/api/retention/cleanup', { method: 'POST' });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }

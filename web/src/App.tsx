@@ -7,8 +7,8 @@ import {
   AnalyticsView,
   BountiesView,
   ChannelsView,
-  JobsView,
 } from './views/WorkspaceViews';
+import { JobQueueView } from './views/JobQueueView';
 import {
   apiAddRevisionComment,
   apiApplyRevisionChanges,
@@ -22,8 +22,10 @@ import {
   apiRemakeClipVersion,
   apiStartContentRewardsOAuth,
   apiStartYouTubeOAuth,
+  apiRunDiskCleanup,
   apiSyncBounties,
   apiSyncPayouts,
+  apiSynthesizeComments,
   apiToggleBountyStatus,
   apiToggleChannelLinked,
   fetchLiveState,
@@ -50,6 +52,7 @@ export function App() {
   const [publications, setPublications] = useState<Publication[]>([]);
   const [jobs, setJobs] = useState<WorkerJob[]>([]);
   const [dailyMetrics, setDailyMetrics] = useState<DailyMetricPoint[]>([]);
+  const [quota, setQuota] = useState<Record<string, number>>({});
   const [freeDiskBytes, setFreeDiskBytes] = useState<number>(0);
   const [diskPaused, setDiskPaused] = useState<boolean>(false);
   const [connectionState, setConnectionState] = useState<
@@ -66,6 +69,7 @@ export function App() {
       setPublications(live.publications);
       setJobs(live.jobs);
       setDailyMetrics(live.dailyMetrics);
+      setQuota(live.quota);
       setFreeDiskBytes(live.freeDiskBytes);
       setDiskPaused(live.diskPaused);
       setConnectionState('live');
@@ -257,7 +261,14 @@ export function App() {
                 await refreshState();
                 return `Synced ${r.syncedCount} Content Rewards payout(s).`;
               }}
-              onSynthesizeFromComments={() => setActive('studio')}
+              onSynthesizeFromComments={(pub) => {
+                void apiSynthesizeComments(pub.id)
+                  .then((res) => {
+                    setSelectedClipId(res.clipId);
+                    return refreshState();
+                  })
+                  .then(() => setActive('studio'));
+              }}
             />
           )}
 
@@ -323,10 +334,16 @@ export function App() {
           )}
 
           {active === 'jobs' && (
-            <JobsView
+            <JobQueueView
               jobs={jobs}
               freeDiskBytes={freeDiskBytes}
               diskPaused={diskPaused}
+              quota={quota}
+              onRunCleanup={async () => {
+                const res = await apiRunDiskCleanup();
+                await refreshState();
+                return res;
+              }}
             />
           )}
         </main>

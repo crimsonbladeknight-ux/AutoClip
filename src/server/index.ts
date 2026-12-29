@@ -11,7 +11,8 @@ import { loadStaticEnv, WindowsDpapiSecretStore } from '../infra/secrets.ts';
 import { MIN_FREE_DISK_BYTES, type JobLane } from '../infra/quota-and-jobs.ts';
 import { WorkerRunner, type AppEvent } from '../worker/runner.ts';
 import { ContentRewardsMcpAdapter } from '../adapters/content-rewards-mcp.ts';
-import { GeminiLlmSelectorAdapter } from '../adapters/llm-gemini.ts';
+import { SwitchableLlmSelectorAdapter } from '../adapters/llm-router.ts';
+import { createSettingsRouteHandler } from './routes-settings.ts';
 import { syncJoinedBounties } from '../app/bounty-sync.ts';
 import { handleBountyRoutes } from './routes-bounties.ts';
 import { GoogleYouTubeUploadAdapter } from '../adapters/youtube.ts';
@@ -33,6 +34,7 @@ import { RemotionClipRendererAdapter } from '../adapters/renderer-remotion.ts';
 import { registerClipPipelineHandlers } from '../app/clip-pipeline.ts';
 import { handleClipRoutes } from './routes-clips.ts';
 import { handleRevisionRoutes } from './routes-revisions.ts';
+import { handleRetentionRoutes } from './routes-retention.ts';
 
 export interface AutoClipServerOptions {
   dbPath?: string;
@@ -85,6 +87,10 @@ export async function createAutoClipServer(
 
   const envConfig = loadStaticEnv(envFilePath);
   const secretsStore = new WindowsDpapiSecretStore(tokensDir);
+  const llmRouter = new SwitchableLlmSelectorAdapter({
+    geminiApiKey: envConfig.geminiApiKey,
+    anthropicApiKey: envConfig.anthropicApiKey ?? '',
+  });
   const adapters: ExternalAdapters =
     options.adapters ??
     createFakeAdapters({
@@ -94,7 +100,7 @@ export async function createAutoClipServer(
       bountySource: new ContentRewardsMcpAdapter({ secrets: secretsStore }),
       mediaDownloader: new YtDlpMediaDownloaderAdapter(),
       transcriber: new WhisperWebGpuTranscriberAdapter(),
-      llmSelector: new GeminiLlmSelectorAdapter({ apiKey: envConfig.geminiApiKey }),
+      llmSelector: llmRouter,
       clipRenderer: new RemotionClipRendererAdapter(),
       youtubeUpload: new GoogleYouTubeUploadAdapter({
         clientId: envConfig.youtubeClientId,
@@ -169,6 +175,10 @@ export async function createAutoClipServer(
     adapters,
     worker,
   });
+  const handleSettingsRoutes = createSettingsRouteHandler({
+    llmRouter,
+    worker,
+  });
   const sseClients = new Set<http.ServerResponse>();
 
   const broadcast = (evt: AppEvent) => {
@@ -198,6 +208,7 @@ export async function createAutoClipServer(
             youtubeClientId: envConfig.youtubeClientId.length > 0,
             youtubeClientSecret: envConfig.youtubeClientSecret.length > 0,
             geminiApiKey: envConfig.geminiApiKey.length > 0,
+            anthropicApiKey: (envConfig.anthropicApiKey ?? '').length > 0,
           },
         });
       }
@@ -251,6 +262,7 @@ export async function createAutoClipServer(
       if (await handleBountyRoutes(routeCtx)) return;
       if (await handleClipRoutes(routeCtx)) return;
       if (await handleRevisionRoutes(routeCtx)) return;
+      if (await handleRetentionRoutes({ ...routeCtx, mediaRoot })) return;
 
       if (await handlePublishRoutes(req, res, reqUrl)) {
         return;
@@ -261,6 +273,10 @@ export async function createAutoClipServer(
       }
 
       if (await handleTrackingRoutes(req, res, reqUrl, method)) {
+        return;
+      }
+
+      if (await handleSettingsRoutes(req, res, reqUrl, method)) {
         return;
       }
 
