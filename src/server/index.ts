@@ -14,6 +14,24 @@ import { ContentRewardsMcpAdapter } from '../adapters/content-rewards-mcp.ts';
 import { GeminiLlmSelectorAdapter } from '../adapters/llm-gemini.ts';
 import { syncJoinedBounties } from '../app/bounty-sync.ts';
 import { handleBountyRoutes } from './routes-bounties.ts';
+import { GoogleYouTubeUploadAdapter } from '../adapters/youtube.ts';
+import { executeUploadJob } from '../app/publish-service.ts';
+import { createPublishRouteHandler } from './routes-publish.ts';
+import {
+  executeSubmissionJob,
+  syncSubmissionsFromContentRewards,
+} from '../app/submission-service.ts';
+import { createSubmissionRouteHandler } from './routes-submissions.ts';
+import {
+  pollDuePublicationStats,
+  syncPayoutsFromContentRewards,
+} from '../app/tracking-service.ts';
+import { createTrackingRouteHandler } from './routes-tracking.ts';
+import { YtDlpMediaDownloaderAdapter } from '../adapters/yt-dlp.ts';
+import { WhisperWebGpuTranscriberAdapter } from '../adapters/transcriber-whisper.ts';
+import { RemotionClipRendererAdapter } from '../adapters/renderer-remotion.ts';
+import { registerClipPipelineHandlers } from '../app/clip-pipeline.ts';
+import { handleClipRoutes } from './routes-clips.ts';
 
 export interface AutoClipServerOptions {
   dbPath?: string;
@@ -73,14 +91,82 @@ export async function createAutoClipServer(
       disk: new NodeDiskSpaceProbe(),
       secrets: secretsStore,
       bountySource: new ContentRewardsMcpAdapter({ secrets: secretsStore }),
+      mediaDownloader: new YtDlpMediaDownloaderAdapter(),
+      transcriber: new WhisperWebGpuTranscriberAdapter(),
       llmSelector: new GeminiLlmSelectorAdapter({ apiKey: envConfig.geminiApiKey }),
+      clipRenderer: new RemotionClipRendererAdapter(),
+      youtubeUpload: new GoogleYouTubeUploadAdapter({
+        clientId: envConfig.youtubeClientId,
+        clientSecret: envConfig.youtubeClientSecret,
+        secrets: secretsStore,
+      }),
     });
 
   const db = new AutoClipDb(dbPath);
   const worker = new WorkerRunner({ db, adapters, mediaRoot });
+  registerClipPipelineHandlers(worker);
 
   worker.registerHandler('sync_cr', async (_job, ctx) => {
     await syncJoinedBounties({ db: ctx.db, adapters: ctx.adapters });
+    await syncSubmissionsFromContentRewards({ db: ctx.db, adapters: ctx.adapters });
+    await syncPayoutsFromContentRewards({ db: ctx.db, adapters: ctx.adapters });
+  });
+  worker.registerHandler('poll_stats', async (_job, ctx) => {
+    await pollDuePublicationStats({ db: ctx.db, adapters: ctx.adapters });
+  });
+  worker.registerHandler('submit_cr', async (job, ctx) => {
+    const payload = JSON.parse(job.payloadJson) as { publicationId: string };
+    const res = await executeSubmissionJob({
+      db: ctx.db,
+      adapters: ctx.adapters,
+      publicationId: payload.publicationId,
+    });
+    if (!res.ok) {
+      if (res.action === 'manual_handoff') {
+        worker.emitEvent('state.changed', {
+          reason: 'submission.manual_handoff',
+          publicationId: payload.publicationId,
+          manualUrl: res.manualUrl,
+          message: res.message,
+        });
+      }
+      const err = new Error(res.message) as Error & { errorKind?: string };
+      err.errorKind = res.action === 'manual_handoff' ? 'permanent' : res.errorKind;
+      throw err;
+    }
+  });
+  worker.registerHandler('upload', async (job, ctx) => {
+    const payload = JSON.parse(job.payloadJson) as {
+      publicationId: string;
+      clipId: string;
+      clipVersionId: string;
+      channelId: string;
+    };
+    const res = await executeUploadJob({ db: ctx.db, adapters: ctx.adapters, payload });
+    if (!res.ok) {
+      const err = new Error(res.message) as Error & { errorKind?: string };
+      err.errorKind = res.errorKind;
+      throw err;
+    }
+  });
+
+  const handlePublishRoutes = createPublishRouteHandler({
+    db,
+    adapters,
+    worker,
+    envConfig,
+    mediaRoot,
+    publicOrigin: `http://${host}:${port}`,
+  });
+  const handleSubmissionRoutes = createSubmissionRouteHandler({
+    db,
+    adapters,
+    worker,
+  });
+  const handleTrackingRoutes = createTrackingRouteHandler({
+    db,
+    adapters,
+    worker,
   });
   const sseClients = new Set<http.ServerResponse>();
 
@@ -148,20 +234,31 @@ export async function createAutoClipServer(
         return sendJson(res, 201, { job });
       }
 
-      if (
-        await handleBountyRoutes({
-          req,
-          res,
-          url: reqUrl,
-          method,
-          pathname,
-          db,
-          adapters,
-          worker,
-          readJsonBody: () => readJsonBody(req),
-          sendJson: (status, payload) => sendJson(res, status, payload),
-        })
-      ) {
+      const routeCtx = {
+        req,
+        res,
+        url: reqUrl,
+        method,
+        pathname,
+        db,
+        adapters,
+        worker,
+        readJsonBody: () => readJsonBody(req),
+        sendJson: (status: number, payload: unknown) => sendJson(res, status, payload),
+      };
+
+      if (await handleBountyRoutes(routeCtx)) return;
+      if (await handleClipRoutes(routeCtx)) return;
+
+      if (await handlePublishRoutes(req, res, reqUrl)) {
+        return;
+      }
+
+      if (await handleSubmissionRoutes(req, res, reqUrl, method)) {
+        return;
+      }
+
+      if (await handleTrackingRoutes(req, res, reqUrl, method)) {
         return;
       }
 

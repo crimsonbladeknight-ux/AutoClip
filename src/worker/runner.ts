@@ -97,6 +97,20 @@ export class WorkerRunner {
     return claimed;
   }
 
+  /**
+   * Deterministic helper: repeatedly claims and awaits in-flight jobs until idle.
+   */
+  async drain(maxRounds = 25): Promise<void> {
+    for (let i = 0; i < maxRounds; i++) {
+      const claimed = await this.tick();
+      if (this.inFlight.size > 0) {
+        await Promise.allSettled([...this.inFlight]);
+      } else if (claimed.length === 0) {
+        break;
+      }
+    }
+  }
+
   private async executeJob(job: JobRecord): Promise<void> {
     const handler = this.handlers.get(job.lane);
     if (!handler) {
