@@ -20,8 +20,12 @@ _Avoid_: Account, profile
 A distinct, non-duplicate candidate moment or concept extracted from a **Bounty**'s source media.
 _Avoid_: Segment, cut, idea
 
+**Clip Recipe**:
+The immutable, versioned rendering instructions (source trim range, hook text, caption tokens, visual preset, framing) that produce a single **Clip Version** and can be patched from **Revision Comments**.
+_Avoid_: Config, template params, render spec
+
 **Clip Version**:
-A concrete rendered video file produced for a **Clip** (such as an initial variant or a revision/re-make generated from **Revision Comments**), awaiting approval or approved for upload.
+A concrete rendered video file produced from a **Clip Recipe** for a **Clip** (such as an initial variant or a revision/re-make generated from **Revision Comments**), awaiting approval or approved for upload.
 _Avoid_: Draft, render, variant, video
 
 **Revision Comment**:
