@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { HotspotTimelinePanel } from '../components/HotspotTimelinePanel';
+import { Select } from '../components/Select';
 import type {
   Bounty,
   Channel,
@@ -310,19 +311,21 @@ export function SplitStudioView({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
+          <Select
             value={bountyFilter}
-            onChange={(e) => setBountyFilter(e.target.value)}
-            aria-label="Filter by Bounty"
-            className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[12px] font-medium text-[#374151]"
-          >
-            <option value="all">All Bounties ({clips.length} clips)</option>
-            {bounties.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+            onChange={setBountyFilter}
+            ariaLabel="Filter by Bounty"
+            size="sm"
+            menuAlign="right"
+            menuMinWidth={210}
+            options={[
+              { value: 'all', label: `All Bounties (${clips.length} clips)` },
+              ...bounties.map((b) => ({
+                value: b.id,
+                label: b.name,
+              })),
+            ]}
+          />
         </div>
       </div>
 
@@ -503,19 +506,18 @@ export function SplitStudioView({
                   }`}
                 >
                   <div className="mb-2 flex items-center justify-between gap-1.5">
-                    <select
-                      value={idx}
-                      onChange={(e) => setIdx(Number(e.target.value))}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`Select ${side} version`}
-                      className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#111827]"
-                    >
-                      {versions.map((v, i) => (
-                        <option key={v.id} value={i}>
-                          v{v.versionNumber} ({v.recipe.preset})
-                        </option>
-                      ))}
-                    </select>
+                    <Select
+                      value={String(idx)}
+                      onChange={(val) => setIdx(Number(val))}
+                      ariaLabel={`Select ${side} version`}
+                      size="xs"
+                      stopPropagation
+                      menuMinWidth={168}
+                      options={versions.map((v, i) => ({
+                        value: String(i),
+                        label: `v${v.versionNumber} (${v.recipe.preset})`,
+                      }))}
+                    />
                     <span
                       className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         ver.status === 'published'
@@ -699,22 +701,24 @@ export function SplitStudioView({
             <label className="mb-1 block text-[12px] font-medium text-[#4B5563]">
               Target YouTube Channel
             </label>
-            <select
+            <Select
               value={targetChannelId}
-              onChange={(e) => {
-                setTargetChannelId(e.target.value);
+              onChange={(val) => {
+                setTargetChannelId(val);
                 setConfirmCrossChannel(false);
                 setOverrideUnlinked(false);
               }}
-              className="mb-3 h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[12.5px] font-medium text-[#111827]"
-            >
-              {channels.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.name} ({ch.handle}) ·{' '}
-                  {ch.linkedToContentRewards ? 'CR Linked' : 'Not Linked'}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Target YouTube Channel"
+              placeholder="No channels connected"
+              size="md"
+              className="mb-3 w-full"
+              menuMinWidth={240}
+              options={channels.map((ch) => ({
+                value: ch.id,
+                label: `${ch.name} (${ch.handle})`,
+                hint: ch.linkedToContentRewards ? 'CR Linked' : 'Not Linked',
+              }))}
+            />
 
             {/* Live Pre-Upload Guards */}
             <div className="mb-3 space-y-2">

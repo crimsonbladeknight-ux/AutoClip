@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
+import { Select } from '../components/Select';
 import { apiExploreBounties } from '../data/api';
 import type {
   Bounty,
@@ -564,17 +565,19 @@ export function BountiesView({
               <label className="mb-1 block text-[11.5px] font-medium text-[#4B5563]">
                 Type
               </label>
-              <select
+              <Select
                 value={type}
-                onChange={(e) =>
-                  setType(e.target.value as 'cpm' | 'per_post' | 'pool')
-                }
-                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[13px] text-[#111827]"
-              >
-                <option value="cpm">CPM</option>
-                <option value="per_post">Per Post</option>
-                <option value="pool">Pool</option>
-              </select>
+                onChange={(val) => setType(val as 'cpm' | 'per_post' | 'pool')}
+                ariaLabel="Bounty payout type"
+                size="md"
+                className="w-full"
+                menuMinWidth={140}
+                options={[
+                  { value: 'cpm', label: 'CPM' },
+                  { value: 'per_post', label: 'Per Post' },
+                  { value: 'pool', label: 'Pool' },
+                ]}
+              />
             </div>
             <label className="flex h-9 items-center gap-1.5 text-[12px] text-[#4B5563]">
               <input

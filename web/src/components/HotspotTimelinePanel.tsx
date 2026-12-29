@@ -13,6 +13,7 @@ import {
   apiPatchHotspot,
 } from '../data/api';
 import type { Bounty, SourceHotspot } from '../data/types';
+import { Select } from './Select';
 
 interface HotspotTimelinePanelProps {
   bounties: Bounty[];
@@ -151,18 +152,18 @@ export function HotspotTimelinePanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <Select
             value={currentEntry.asset.id}
-            onChange={(e) => setSelectedAssetId(e.target.value)}
-            aria-label="Select Source Asset"
-            className="h-8 max-w-[260px] rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[12px] font-medium text-[#374151]"
-          >
-            {allAssets.map(({ bounty, asset }) => (
-              <option key={asset.id} value={asset.id}>
-                {bounty.name} — {asset.url || asset.title}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedAssetId}
+            ariaLabel="Select Source Asset"
+            size="sm"
+            className="max-w-[260px]"
+            menuMinWidth={260}
+            options={allAssets.map(({ bounty, asset }) => ({
+              value: asset.id,
+              label: `${bounty.name} — ${asset.url || asset.title}`,
+            }))}
+          />
 
           <button
             type="button"

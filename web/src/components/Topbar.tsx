@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import type { NavSection } from '../data/types';
+import { Select } from './Select';
 
 interface TopbarProps {
   active: NavSection;
@@ -106,24 +107,40 @@ export function Topbar({
 
       {/* Right: LLM model selector + search + utility icons */}
       <div className="flex items-center gap-2">
-        <div className="hidden items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-1 md:flex">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-          <select
+        <div className="hidden md:block">
+          <Select
             value={`${llmProvider}:${llmModel}`}
-            onChange={(e) => void handleModelChange(e.target.value)}
-            aria-label="Clip generation LLM model"
+            onChange={(val) => void handleModelChange(val)}
+            ariaLabel="Clip generation LLM model"
             title="Switch LLM model (Gemini / Anthropic)"
-            className="bg-transparent text-[11.5px] font-medium text-[#111827] focus:outline-none"
-          >
-            <optgroup label="Google Gemini">
-              <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite</option>
-              <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-            </optgroup>
-            <optgroup label="Anthropic Claude">
-              <option value="anthropic:claude-sonnet-5-6">Claude Sonnet 5.6</option>
-              <option value="anthropic:claude-haiku-5-5">Claude Haiku 5.5</option>
-            </optgroup>
-          </select>
+            size="sm"
+            variant="subtle"
+            menuAlign="right"
+            menuMinWidth={210}
+            leadingIcon={<Sparkles className="h-3.5 w-3.5 text-indigo-600" />}
+            options={[
+              {
+                value: 'gemini:gemini-3.5-flash-lite',
+                label: 'Gemini 3.5 Flash-Lite',
+                group: 'Google Gemini',
+              },
+              {
+                value: 'gemini:gemini-3.8-flash',
+                label: 'Gemini 3.8 Flash',
+                group: 'Google Gemini',
+              },
+              {
+                value: 'anthropic:claude-sonnet-5-6',
+                label: 'Claude Sonnet 5.6',
+                group: 'Anthropic Claude',
+              },
+              {
+                value: 'anthropic:claude-haiku-5-5',
+                label: 'Claude Haiku 5.5',
+                group: 'Anthropic Claude',
+              },
+            ]}
+          />
         </div>
 
         <div className="relative hidden sm:block">
