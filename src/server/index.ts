@@ -10,6 +10,10 @@ import {
 import { loadStaticEnv, WindowsDpapiSecretStore } from '../infra/secrets.ts';
 import { MIN_FREE_DISK_BYTES, type JobLane } from '../infra/quota-and-jobs.ts';
 import { WorkerRunner, type AppEvent } from '../worker/runner.ts';
+import { ContentRewardsMcpAdapter } from '../adapters/content-rewards-mcp.ts';
+import { GeminiLlmSelectorAdapter } from '../adapters/llm-gemini.ts';
+import { syncJoinedBounties } from '../app/bounty-sync.ts';
+import { handleBountyRoutes } from './routes-bounties.ts';
 
 export interface AutoClipServerOptions {
   dbPath?: string;
@@ -61,16 +65,23 @@ export async function createAutoClipServer(
   const port = options.port ?? 4310;
 
   const envConfig = loadStaticEnv(envFilePath);
+  const secretsStore = new WindowsDpapiSecretStore(tokensDir);
   const adapters: ExternalAdapters =
     options.adapters ??
     createFakeAdapters({
       clock: { nowMs: () => Date.now() },
       disk: new NodeDiskSpaceProbe(),
-      secrets: new WindowsDpapiSecretStore(tokensDir),
+      secrets: secretsStore,
+      bountySource: new ContentRewardsMcpAdapter({ secrets: secretsStore }),
+      llmSelector: new GeminiLlmSelectorAdapter({ apiKey: envConfig.geminiApiKey }),
     });
 
   const db = new AutoClipDb(dbPath);
   const worker = new WorkerRunner({ db, adapters, mediaRoot });
+
+  worker.registerHandler('sync_cr', async (_job, ctx) => {
+    await syncJoinedBounties({ db: ctx.db, adapters: ctx.adapters });
+  });
   const sseClients = new Set<http.ServerResponse>();
 
   const broadcast = (evt: AppEvent) => {
@@ -137,60 +148,21 @@ export async function createAutoClipServer(
         return sendJson(res, 201, { job });
       }
 
-      if (method === 'POST' && pathname === '/api/bounties') {
-        const body = await readJsonBody(req);
-        const name = typeof body.name === 'string' ? body.name.trim() : '';
-        if (!name) return sendJson(res, 400, { error: 'Missing required field: name' });
-        const nowIso = new Date(adapters.clock.nowMs()).toISOString();
-        const id = typeof body.id === 'string' ? body.id : `bty_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        db.upsertBounty({
-          id,
-          externalId: typeof body.externalId === 'string' ? body.externalId : null,
-          name,
-          status: (body.status as 'active' | 'paused' | 'archived' | 'budget_exhausted') ?? 'active',
-          type: (body.type as 'cpm' | 'per_post' | 'pool') ?? 'cpm',
-          isLegacy: Boolean(body.isLegacy),
-          prePostReview: Boolean(body.prePostReview),
-          cpmCents: Number(body.cpmCents ?? 0),
-          perPostCents: Number(body.perPostCents ?? 0),
-          minViews: Number(body.minViews ?? 0),
-          minPayoutCents: body.minPayoutCents != null ? Number(body.minPayoutCents) : null,
-          maxPayoutCents: body.maxPayoutCents != null ? Number(body.maxPayoutCents) : null,
-          rulesJson: JSON.stringify(
-            body.rules ?? { minSec: 15, maxSec: 60, requiredHashtags: [], notes: '' },
-          ),
-          updatedAt: nowIso,
-        });
-        worker.emitEvent('state.changed', { reason: 'bounty.created', bountyId: id });
-        return sendJson(res, 201, { id });
-      }
-
-      const bountyPatch = pathname.match(/^\/api\/bounties\/([^/]+)$/);
-      if (method === 'PATCH' && bountyPatch) {
-        const id = decodeURIComponent(bountyPatch[1]);
-        const body = await readJsonBody(req);
-        const existing = db.db.prepare(`SELECT * FROM bounties WHERE id = ?`).get(id) as
-          | Record<string, unknown>
-          | undefined;
-        if (!existing) return sendJson(res, 404, { error: 'Bounty not found' });
-        const status = (body.status as 'active' | 'paused' | 'archived' | 'budget_exhausted') ?? (existing.status as 'active');
-        const nowIso = new Date(adapters.clock.nowMs()).toISOString();
-        db.db.prepare(`UPDATE bounties SET status = ?, updated_at = ? WHERE id = ?`).run(status, nowIso, id);
-        worker.emitEvent('state.changed', { reason: 'bounty.updated', bountyId: id, status });
-        return sendJson(res, 200, { id, status });
-      }
-
-      const sourceAssetPost = pathname.match(/^\/api\/bounties\/([^/]+)\/source-assets$/);
-      if (method === 'POST' && sourceAssetPost) {
-        const bountyId = decodeURIComponent(sourceAssetPost[1]);
-        const body = await readJsonBody(req);
-        const sourceUrl = typeof body.sourceUrl === 'string' ? body.sourceUrl.trim() : null;
-        if (!sourceUrl) return sendJson(res, 400, { error: 'Missing required field: sourceUrl' });
-        const nowIso = new Date(adapters.clock.nowMs()).toISOString();
-        const id = `src_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        db.insertSourceAsset({ id, bountyId, sourceUrl, createdAt: nowIso });
-        worker.emitEvent('state.changed', { reason: 'source_asset.created', bountyId, sourceAssetId: id });
-        return sendJson(res, 201, { id, bountyId, sourceUrl });
+      if (
+        await handleBountyRoutes({
+          req,
+          res,
+          url: reqUrl,
+          method,
+          pathname,
+          db,
+          adapters,
+          worker,
+          readJsonBody: () => readJsonBody(req),
+          sendJson: (status, payload) => sendJson(res, status, payload),
+        })
+      ) {
+        return;
       }
 
       if (method === 'POST' && pathname === '/api/channels') {

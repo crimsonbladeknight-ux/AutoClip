@@ -13,6 +13,8 @@ import {
   apiAttachSourceAsset,
   apiCreateBounty,
   apiCreateChannel,
+  apiStartContentRewardsOAuth,
+  apiSyncBounties,
   apiToggleBountyStatus,
   apiToggleChannelLinked,
   fetchLiveState,
@@ -222,6 +224,15 @@ export function App() {
           {active === 'bounties' && (
             <BountiesView
               bounties={visibleBounties}
+              onConnectContentRewards={async () => {
+                const { authUrl } = await apiStartContentRewardsOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
+              onSyncBounties={async () => {
+                const res = await apiSyncBounties();
+                await refreshState();
+                return `Synced ${res.syncedCount} Bounty(ies), archived ${res.archivedCount}, extracted ${res.extractedAssetsCount} Source Asset(s).`;
+              }}
               onCreateBounty={async (input) => {
                 await apiCreateBounty(input);
                 await refreshState();
@@ -235,8 +246,8 @@ export function App() {
                 );
                 await refreshState();
               }}
-              onAttachSource={async (bountyId, sourceUrl) => {
-                await apiAttachSourceAsset(bountyId, sourceUrl);
+              onAttachSource={async (bountyId, sourceInput) => {
+                await apiAttachSourceAsset(bountyId, sourceInput);
                 await refreshState();
                 return `Attached Source Asset to Bounty (persisted in SQLite).`;
               }}

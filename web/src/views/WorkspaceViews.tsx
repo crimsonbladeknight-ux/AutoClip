@@ -134,24 +134,31 @@ export function AnalyticsView({
 /* ── Bounties View ───────────────────────────────────────────────────────── */
 export function BountiesView({
   bounties,
+  onConnectContentRewards,
+  onSyncBounties,
   onCreateBounty,
   onToggleStatus,
   onAttachSource,
 }: {
   bounties: Bounty[];
+  onConnectContentRewards: () => Promise<void>;
+  onSyncBounties: () => Promise<string>;
   onCreateBounty: (input: {
     name: string;
     cpmCents: number;
     type: 'cpm' | 'per_post' | 'pool';
     prePostReview: boolean;
+    isLegacy?: boolean;
   }) => Promise<void>;
   onToggleStatus: (bountyId: string) => Promise<void>;
-  onAttachSource: (bountyId: string, sourceUrl: string) => Promise<string>;
+  onAttachSource: (bountyId: string, sourceInput: string) => Promise<string>;
 }) {
   const [name, setName] = useState('');
   const [cpmDollars, setCpmDollars] = useState('1.50');
   const [type, setType] = useState<'cpm' | 'per_post' | 'pool'>('cpm');
   const [prePostReview, setPrePostReview] = useState(false);
+  const [isLegacy, setIsLegacy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [sourceUrls, setSourceUrls] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -163,6 +170,7 @@ export function BountiesView({
       cpmCents: Math.round(Number(cpmDollars || 0) * 100),
       type,
       prePostReview,
+      isLegacy,
     });
     setNotice(`Saved "${name.trim()}" to SQLite.`);
     setName('');
@@ -170,13 +178,50 @@ export function BountiesView({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
-          Bounties
-        </h1>
-        <p className="mt-0.5 text-[13px] text-[#6B7280]">
-          Live SQLite Bounty store — add a Content Rewards campaign manually or sync via Creator MCP (Ticket 02).
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#111827]">
+            Bounties
+          </h1>
+          <p className="mt-0.5 text-[13px] text-[#6B7280]">
+            Sync joined Content Rewards campaigns via Creator MCP or add a manual legacy Bounty.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await onConnectContentRewards();
+                setNotice('Opened Content Rewards OAuth sign-in in a new tab.');
+              } catch (err) {
+                setNotice(err instanceof Error ? err.message : String(err));
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#374151] hover:bg-[#F9FAFB]"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Connect Content Rewards
+          </button>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={async () => {
+              setSyncing(true);
+              try {
+                const msg = await onSyncBounties();
+                setNotice(msg);
+              } catch (err) {
+                setNotice(err instanceof Error ? err.message : String(err));
+              } finally {
+                setSyncing(false);
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 text-[12px] font-semibold text-white hover:bg-indigo-600 disabled:opacity-50"
+          >
+            {syncing ? 'Syncing...' : 'Sync Bounties'}
+          </button>
+        </div>
       </div>
 
       {/* Add real Bounty form */}
@@ -232,6 +277,15 @@ export function BountiesView({
             className="accent-indigo-600"
           />
           Pre-post Draft
+        </label>
+        <label className="flex h-9 items-center gap-1.5 text-[12px] text-[#4B5563]">
+          <input
+            type="checkbox"
+            checked={isLegacy}
+            onChange={(e) => setIsLegacy(e.target.checked)}
+            className="accent-indigo-600"
+          />
+          Legacy Whop
         </label>
         <button
           type="submit"
@@ -303,12 +357,12 @@ export function BountiesView({
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={sourceUrls[b.id] ?? ''}
                   onChange={(e) =>
                     setSourceUrls((prev) => ({ ...prev, [b.id]: e.target.value }))
                   }
-                  placeholder="Paste Source Asset URL (YouTube / VOD / Drive)..."
+                  placeholder="Source Asset URL (YouTube / VOD / Drive) or local file path (C:\Videos\...)"
                   className="h-8 flex-1 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-2.5 text-[12px] text-[#111827] placeholder-[#6B7280] focus:border-indigo-500 focus:bg-white"
                 />
                 <button
