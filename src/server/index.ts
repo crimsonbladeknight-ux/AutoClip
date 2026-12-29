@@ -32,6 +32,7 @@ import { WhisperWebGpuTranscriberAdapter } from '../adapters/transcriber-whisper
 import { RemotionClipRendererAdapter } from '../adapters/renderer-remotion.ts';
 import { registerClipPipelineHandlers } from '../app/clip-pipeline.ts';
 import { handleClipRoutes } from './routes-clips.ts';
+import { handleRevisionRoutes } from './routes-revisions.ts';
 
 export interface AutoClipServerOptions {
   dbPath?: string;
@@ -249,6 +250,7 @@ export async function createAutoClipServer(
 
       if (await handleBountyRoutes(routeCtx)) return;
       if (await handleClipRoutes(routeCtx)) return;
+      if (await handleRevisionRoutes(routeCtx)) return;
 
       if (await handlePublishRoutes(req, res, reqUrl)) {
         return;

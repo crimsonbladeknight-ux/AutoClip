@@ -331,3 +331,53 @@ export async function apiToggleChannelLinked(
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+export async function apiAddRevisionComment(
+  clipVersionId: string,
+  text: string,
+  timestampSec: number | null,
+) {
+  const res = await fetch(
+    `/api/clip-versions/${encodeURIComponent(clipVersionId)}/comments`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, timestampSec, source: 'operator' }),
+    },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiApplyRevisionChanges(clipVersionId: string) {
+  const res = await fetch(
+    `/api/clip-versions/${encodeURIComponent(clipVersionId)}/apply-changes`,
+    { method: 'POST' },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiRemakeClipVersion(
+  clipVersionId: string,
+  commentHint?: string,
+) {
+  const res = await fetch(
+    `/api/clip-versions/${encodeURIComponent(clipVersionId)}/remake`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commentHint }),
+    },
+  );
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiRejectClip(clipId: string) {
+  const res = await fetch(`/api/clips/${encodeURIComponent(clipId)}/reject`, {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}

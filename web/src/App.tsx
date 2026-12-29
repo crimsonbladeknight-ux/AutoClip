@@ -10,9 +10,13 @@ import {
   JobsView,
 } from './views/WorkspaceViews';
 import {
+  apiAddRevisionComment,
+  apiApplyRevisionChanges,
   apiAttachSourceAsset,
   apiCreateBounty,
   apiCreateChannel,
+  apiRejectClip,
+  apiRemakeClipVersion,
   apiStartContentRewardsOAuth,
   apiSyncBounties,
   apiToggleBountyStatus,
@@ -198,10 +202,20 @@ export function App() {
               publications={publications}
               selectedClipId={selectedClipId}
               onSelectClip={setSelectedClipId}
-              onAddComment={() => {}}
-              onApplyChanges={() => {}}
-              onRemakeClip={() => {}}
-              onRejectClip={() => {}}
+              onAddComment={(_clipId, versionId, text, timestampSec) => {
+                void apiAddRevisionComment(versionId, text, timestampSec).then(() =>
+                  refreshState(),
+                );
+              }}
+              onApplyChanges={(_clipId, versionId) => {
+                void apiApplyRevisionChanges(versionId).then(() => refreshState());
+              }}
+              onRemakeClip={(_clipId, versionId) => {
+                void apiRemakeClipVersion(versionId).then(() => refreshState());
+              }}
+              onRejectClip={(clipId) => {
+                void apiRejectClip(clipId).then(() => refreshState());
+              }}
               onApproveAndPublish={() => ({
                 ok: false,
                 message:
