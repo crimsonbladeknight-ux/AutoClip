@@ -29,6 +29,42 @@ function fmtSec(sec: number) {
   return `${m}:${r}`;
 }
 
+function isVideoSourceUrl(raw: string | undefined): boolean {
+  if (!raw) return false;
+  return /(?:youtube\.com\/(?:watch|shorts|live)|youtu\.be\/|\.(?:mp4|mov|mkv|webm)(?:\?|$))/i.test(
+    raw,
+  );
+}
+
+function formatSourceAssetLabel(asset: Bounty['sourceAssets'][number]): string {
+  const raw = (asset.url || asset.title || '').trim();
+  const ytMatch = raw.match(
+    /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*?v=|shorts\/|live\/))([A-Za-z0-9_-]{6,})/,
+  );
+  if (ytMatch) {
+    const cleanTitle =
+      asset.title && !/^https?:\/\//i.test(asset.title) && asset.title !== raw
+        ? asset.title
+        : ytMatch[1];
+    return `YouTube · ${cleanTitle}`;
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const u = new URL(raw);
+      const host = u.hostname.replace(/^www\./, '');
+      const path = u.pathname === '/' ? '' : u.pathname;
+      return `Web link · ${host}${path}`;
+    } catch {
+      return raw;
+    }
+  }
+  if (raw) {
+    const file = raw.split(/[\\/]/).pop() || raw;
+    return `Local · ${file}`;
+  }
+  return asset.id;
+}
+
 const SIGNAL_STYLES: Record<
   SourceHotspot['signalType'],
   { dot: string; badge: string; label: string }
@@ -60,14 +96,17 @@ export function HotspotTimelinePanel({
     b.sourceAssets.map((a) => ({ bounty: b, asset: a })),
   );
 
+  const preferredInitialAssetId = (() => {
+    if (initialSourceAssetId) return initialSourceAssetId;
+    const scoped = initialBountyId
+      ? bounties.find((b) => b.id === initialBountyId)?.sourceAssets ?? []
+      : allAssets.map((e) => e.asset);
+    const firstVideo = scoped.find((a) => isVideoSourceUrl(a.url || a.title));
+    return firstVideo?.id || scoped[0]?.id || allAssets[0]?.asset.id || '';
+  })();
+
   const [selectedAssetId, setSelectedAssetId] = useState<string>(
-    initialSourceAssetId ||
-      (initialBountyId
-        ? bounties.find((b) => b.id === initialBountyId)?.sourceAssets[0]?.id ??
-          ''
-        : '') ||
-      allAssets[0]?.asset.id ||
-      '',
+    preferredInitialAssetId,
   );
   const [hotspots, setHotspots] = useState<SourceHotspot[]>([]);
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
@@ -157,11 +196,12 @@ export function HotspotTimelinePanel({
             onChange={setSelectedAssetId}
             ariaLabel="Select Source Asset"
             size="sm"
-            className="max-w-[260px]"
-            menuMinWidth={260}
+            className="max-w-[280px]"
+            menuMinWidth={280}
             options={allAssets.map(({ bounty, asset }) => ({
               value: asset.id,
-              label: `${bounty.name} — ${asset.url || asset.title}`,
+              group: bounty.name,
+              label: formatSourceAssetLabel(asset),
             }))}
           />
 

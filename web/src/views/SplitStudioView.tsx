@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
   Check,
+  ExternalLink,
   MessageSquarePlus,
   Pause,
   Play,
@@ -105,18 +106,36 @@ export function SplitStudioView({
   const [leftVersionIdx, setLeftVersionIdx] = useState(0);
   const [rightVersionIdx, setRightVersionIdx] = useState(1);
   const [focusedSide, setFocusedSide] = useState<'left' | 'right'>('left');
+  const leftVideoRef = useRef<HTMLVideoElement | null>(null);
+  const rightVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const clipDurationSec = activeClip
     ? Math.max(1, Math.round((activeClip.endMs - activeClip.startMs) / 1000))
     : 35;
 
-  // Real synchronized playhead playback
+  // Synchronized play/pause across both real <video> elements
   useEffect(() => {
-    if (!playing) return;
-    const id = window.setInterval(() => {
-      setPlayheadSec((prev) => (prev >= clipDurationSec ? 0 : prev + 1));
-    }, 1000);
-    return () => window.clearInterval(id);
+    const vids = [leftVideoRef.current, rightVideoRef.current].filter(
+      (el): el is HTMLVideoElement => el !== null,
+    );
+    if (playing) {
+      for (const v of vids) {
+        void v.play().catch(() => undefined);
+      }
+      const id = window.setInterval(() => {
+        const primary = vids[0];
+        if (primary && Number.isFinite(primary.currentTime)) {
+          setPlayheadSec(Math.floor(primary.currentTime));
+        } else {
+          setPlayheadSec((prev) => (prev >= clipDurationSec ? 0 : prev + 1));
+        }
+      }, 500);
+      return () => window.clearInterval(id);
+    } else {
+      for (const v of vids) {
+        v.pause();
+      }
+    }
   }, [playing, clipDurationSec]);
 
   // Reset playhead when switching clips
@@ -223,25 +242,23 @@ export function SplitStudioView({
     (!otherChannelPub || confirmCrossChannel) &&
     (selectedChannel?.linkedToContentRewards || overrideUnlinked);
 
-  const recipeDiffs = useMemo(() => {
-    if (!rightVer || leftVer.id === rightVer.id) return [];
-    const diffs: string[] = [];
+  const recipeDiffs: string[] = [];
+  if (rightVer && leftVer.id !== rightVer.id) {
     if (leftVer.recipe.preset !== rightVer.recipe.preset) {
-      diffs.push(`Preset: ${leftVer.recipe.preset} → ${rightVer.recipe.preset}`);
+      recipeDiffs.push(`Preset: ${leftVer.recipe.preset} → ${rightVer.recipe.preset}`);
     }
     const leftDur = Math.round((leftVer.recipe.endMs - leftVer.recipe.startMs) / 1000);
     const rightDur = Math.round((rightVer.recipe.endMs - rightVer.recipe.startMs) / 1000);
     if (leftDur !== rightDur || leftVer.recipe.startMs !== rightVer.recipe.startMs) {
-      diffs.push(`Trim: ${leftDur}s → ${rightDur}s`);
+      recipeDiffs.push(`Trim: ${leftDur}s → ${rightDur}s`);
     }
     if (leftVer.recipe.hook !== rightVer.recipe.hook) {
-      diffs.push('Hook updated');
+      recipeDiffs.push('Hook updated');
     }
     if (leftVer.recipe.accentColor !== rightVer.recipe.accentColor) {
-      diffs.push('Accent color changed');
+      recipeDiffs.push('Accent color changed');
     }
-    return diffs;
-  }, [leftVer, rightVer]);
+  }
 
   const handleSubmitComment = () => {
     const trimmed = commentText.trim();
@@ -529,49 +546,96 @@ export function SplitStudioView({
                     </span>
                   </div>
 
-                  {/* 9:16 visual preview frame */}
-                  <div className="relative flex aspect-[9/14] flex-col justify-between overflow-hidden rounded-lg bg-[#111827] p-3 text-white">
-                    <div className="flex items-center justify-between text-[10px] text-gray-300">
-                      <span className="rounded bg-white/10 px-1.5 py-0.5 font-medium">
-                        {ver.recipe.preset}
-                      </span>
-                      <span className="tabular-nums">
-                        {fmtSec(ver.recipe.startMs)}–{fmtSec(ver.recipe.endMs)}
-                      </span>
-                    </div>
+                  {/* 9:16 real MP4 video player (local or Google Drive cloud stream) */}
+                  <div className="relative flex aspect-[9/16] flex-col justify-between overflow-hidden rounded-lg bg-[#111827] text-white">
+                    {ver.status !== 'rendering' &&
+                    ver.status !== 'render_failed' &&
+                    (ver.videoPath || ver.cloudStorageKey) ? (
+                      <video
+                        ref={side === 'left' ? leftVideoRef : rightVideoRef}
+                        key={ver.id}
+                        src={`/media/versions/${encodeURIComponent(ver.id)}`}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        onClick={(e) => e.stopPropagation()}
+                        onTimeUpdate={(e) => {
+                          if (focusedSide === side) {
+                            setPlayheadSec(Math.floor(e.currentTarget.currentTime));
+                          }
+                        }}
+                        className="h-full w-full bg-black object-contain"
+                      />
+                    ) : (
+                      <div className="flex h-full flex-col justify-between p-3">
+                        <div className="flex items-center justify-between text-[10px] text-gray-300">
+                          <span className="rounded bg-white/10 px-1.5 py-0.5 font-medium">
+                            {ver.recipe.preset}
+                          </span>
+                          <span className="tabular-nums">
+                            {fmtSec(ver.recipe.startMs)}–{fmtSec(ver.recipe.endMs)}
+                          </span>
+                        </div>
 
-                    {ver.recipe.showHookBanner && (
-                      <div className="rounded-md bg-white/95 px-2 py-1 text-center text-[11px] font-bold text-[#111827] shadow-sm">
-                        {ver.recipe.hook}
+                        {ver.recipe.showHookBanner && (
+                          <div className="rounded-md bg-white/95 px-2 py-1 text-center text-[11px] font-bold text-[#111827] shadow-sm">
+                            {ver.recipe.hook}
+                          </div>
+                        )}
+
+                        <div className="my-auto text-center">
+                          {ver.status === 'rendering' ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/20 px-2.5 py-1 text-[11px] font-semibold text-indigo-200">
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                              Rendering MP4…
+                            </span>
+                          ) : ver.status === 'render_failed' ? (
+                            <span className="inline-block rounded bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200">
+                              Render failed
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-block rounded px-2 py-1 text-[13px] font-extrabold tracking-tight"
+                              style={{
+                                color:
+                                  ver.recipe.preset === 'clean-box'
+                                    ? '#111827'
+                                    : ver.recipe.accentColor,
+                                backgroundColor:
+                                  ver.recipe.preset === 'clean-box'
+                                    ? '#FFFFFF'
+                                    : 'rgba(0,0,0,0.45)',
+                              }}
+                            >
+                              {captionLine}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-center text-[10px] text-gray-400">
+                          1080×1920 · {ver.kind.replace('_', ' ')}
+                        </div>
                       </div>
                     )}
-
-                    <div className="my-auto text-center">
-                      <span
-                        className="inline-block rounded px-2 py-1 text-[13px] font-extrabold tracking-tight"
-                        style={{
-                          color:
-                            ver.recipe.preset === 'clean-box'
-                              ? '#111827'
-                              : ver.recipe.accentColor,
-                          backgroundColor:
-                            ver.recipe.preset === 'clean-box'
-                              ? '#FFFFFF'
-                              : 'rgba(0,0,0,0.45)',
-                        }}
-                      >
-                        {captionLine}
-                      </span>
-                    </div>
-
-                    <div className="text-center text-[10px] text-gray-400">
-                      1080×1920 · NVENC · {ver.kind.replace('_', ' ')}
-                    </div>
                   </div>
 
-                  <p className="mt-2 text-[11.5px] leading-snug text-[#4B5563]">
-                    {ver.changeSummary}
-                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p className="truncate text-[11.5px] leading-snug text-[#4B5563]">
+                      {ver.changeSummary}
+                    </p>
+                    {ver.cloudStorageUrl && (
+                      <a
+                        href={ver.cloudStorageUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                      >
+                        Drive
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               );
             })}
