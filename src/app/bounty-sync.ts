@@ -74,14 +74,27 @@ export async function syncJoinedBounties(params: {
       // Never wipe operator-edited rules on re-sync
       rulesToSave = existingRules;
     } else {
-      const extracted = await adapters.llmSelector.extractRules(item.rawDescription);
-      rulesToSave = {
-        minSec: extracted.minSec,
-        maxSec: extracted.maxSec,
-        requiredHashtags: extracted.requiredHashtags,
-        notes: item.rawDescription.slice(0, 280),
-        operatorEdited: false,
-      };
+      try {
+        const extracted = await adapters.llmSelector.extractRules(item.rawDescription);
+        rulesToSave = {
+          minSec: extracted.minSec,
+          maxSec: extracted.maxSec,
+          requiredHashtags: extracted.requiredHashtags,
+          notes: item.rawDescription.slice(0, 280),
+          operatorEdited: false,
+        };
+      } catch {
+        const fallbackTags = [...new Set((item.rawDescription.match(/#[A-Za-z0-9_]+/g) ?? []))];
+        rulesToSave = {
+          minSec: existingRules?.minSec ?? 15,
+          maxSec: existingRules?.maxSec ?? 60,
+          requiredHashtags: existingRules?.requiredHashtags.length
+            ? existingRules.requiredHashtags
+            : fallbackTags,
+          notes: item.rawDescription.slice(0, 280),
+          operatorEdited: false,
+        };
+      }
     }
 
     const bountyId = existing ? String(existing.id) : `bty_${item.externalId}`;
