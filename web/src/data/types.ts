@@ -223,3 +223,26 @@ export interface DailyMetricPoint {
   views: number;
   clipsPublished: number;
 }
+
+export interface ProvidersStatusResponse {
+  contentRewards: {
+    connected: boolean;
+    authStartUrl: string;
+    syncUrl: string;
+  };
+  whop: {
+    connected: boolean;
+    connectUrl: string;
+    syncUrl: string;
+  };
+  googleDrive: {
+    connected: boolean;
+    folderId: string | null;
+    deleteLocalAfterUpload: boolean;
+    authStartUrl: string;
+  };
+  youtube: {
+    channelCount: number;
+    authStartUrl: string;
+  };
+}

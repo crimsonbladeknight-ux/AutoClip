@@ -10,8 +10,15 @@ import {
   PlayCircle,
   Plus,
 } from 'lucide-react';
+import { ConnectionsPanel } from '../components/ConnectionsPanel';
 import { Select } from '../components/Select';
-import type { Bounty, Channel, Publication, WorkerJob } from '../data/types';
+import type {
+  Bounty,
+  Channel,
+  ProvidersStatusResponse,
+  Publication,
+  WorkerJob,
+} from '../data/types';
 
 function fmtUsd(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -459,11 +466,27 @@ export function BountiesView({
 /* ── Channels View ───────────────────────────────────────────────────────── */
 export function ChannelsView({
   channels,
+  providersStatus,
+  onConnectContentRewards,
+  onDisconnectContentRewards,
+  onSyncContentRewards,
+  onConnectWhop,
+  onSyncWhop,
+  onDisconnectWhop,
+  onConnectGoogleDrive,
   onConnectYouTube,
   onCreateChannel,
   onToggleLinked,
 }: {
   channels: Channel[];
+  providersStatus: ProvidersStatusResponse | null;
+  onConnectContentRewards: () => Promise<void>;
+  onDisconnectContentRewards: () => Promise<void>;
+  onSyncContentRewards: () => Promise<string>;
+  onConnectWhop: (apiKey: string, companyId?: string) => Promise<void>;
+  onSyncWhop: () => Promise<string>;
+  onDisconnectWhop: () => Promise<void>;
+  onConnectGoogleDrive: () => Promise<void>;
   onConnectYouTube: () => Promise<void>;
   onCreateChannel: (input: {
     name: string;
@@ -519,6 +542,18 @@ export function ChannelsView({
           </a>
         </div>
       </div>
+
+      <ConnectionsPanel
+        status={providersStatus}
+        onConnectContentRewards={onConnectContentRewards}
+        onSyncContentRewards={onSyncContentRewards}
+        onDisconnectContentRewards={onDisconnectContentRewards}
+        onConnectWhop={onConnectWhop}
+        onSyncWhop={onSyncWhop}
+        onDisconnectWhop={onDisconnectWhop}
+        onConnectGoogleDrive={onConnectGoogleDrive}
+        onConnectYouTube={onConnectYouTube}
+      />
 
       <form
         onSubmit={handleAdd}

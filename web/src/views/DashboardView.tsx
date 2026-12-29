@@ -17,6 +17,7 @@ import {
   Clock,
   DollarSign,
   Eye,
+  Link2,
   TrendingUp,
 } from 'lucide-react';
 import type {
@@ -24,6 +25,7 @@ import type {
   Clip,
   DailyMetricPoint,
   NavSection,
+  ProvidersStatusResponse,
   Publication,
 } from '../data/types';
 
@@ -32,6 +34,8 @@ interface DashboardViewProps {
   channels: Channel[];
   clips: Clip[];
   dailyMetrics: DailyMetricPoint[];
+  providersStatus: ProvidersStatusResponse | null;
+  onConnectContentRewards: () => Promise<void>;
   onNavigate: (section: NavSection) => void;
 }
 
@@ -53,8 +57,11 @@ export function DashboardView({
   channels,
   clips,
   dailyMetrics,
+  providersStatus,
+  onConnectContentRewards,
   onNavigate,
 }: DashboardViewProps) {
+  const crConnected = Boolean(providersStatus?.contentRewards.connected);
   const totalEstCents = publications.reduce(
     (sum, p) => sum + p.estNetEarningsCents,
     0,
@@ -119,13 +126,34 @@ export function DashboardView({
             Content Rewards performance, last 30 days. Local SQLite store &amp; live YouTube / MCP sync.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('studio')}
-          className="rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] font-medium text-[#374151] shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:bg-[#F9FAFB]"
-        >
-          Open Split Studio ({pendingApproval} pending)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {crConnected ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('bounties')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[12px] font-medium text-emerald-700 hover:bg-emerald-100/70"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Content Rewards Connected
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void onConnectContentRewards()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#6366F1] px-3 py-1 text-[12px] font-semibold text-white shadow-[0_1px_2px_rgba(16,24,40,0.06)] hover:bg-indigo-600"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              Connect Content Rewards
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('studio')}
+            className="rounded-full border border-[#E5E7EB] bg-white px-3 py-1 text-[12px] font-medium text-[#374151] shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:bg-[#F9FAFB]"
+          >
+            Open Split Studio ({pendingApproval} pending)
+          </button>
+        </div>
       </div>
 
       {/* 4 KPI cards (interactive shortcuts to their target surfaces) */}

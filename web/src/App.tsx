@@ -15,17 +15,23 @@ import {
   apiApplyRevisionChanges,
   apiApprovePublish,
   apiAttachSourceAsset,
+  apiConnectWhop,
   apiCreateBounty,
   apiCreateChannel,
+  apiDisconnectContentRewards,
+  apiDisconnectWhop,
   apiGenerateClips,
+  apiGetProvidersStatus,
   apiPollStats,
   apiRejectClip,
   apiRemakeClipVersion,
-  apiStartContentRewardsOAuth,
-  apiStartYouTubeOAuth,
   apiRunDiskCleanup,
+  apiStartContentRewardsOAuth,
+  apiStartGoogleDriveOAuth,
+  apiStartYouTubeOAuth,
   apiSyncBounties,
   apiSyncPayouts,
+  apiSyncWhopBounties,
   apiSynthesizeComments,
   apiToggleBountyStatus,
   apiToggleChannelLinked,
@@ -37,6 +43,7 @@ import type {
   Clip,
   DailyMetricPoint,
   NavSection,
+  ProvidersStatusResponse,
   Publication,
   WorkerJob,
 } from './data/types';
@@ -56,6 +63,8 @@ export function App() {
   const [quota, setQuota] = useState<Record<string, number>>({});
   const [freeDiskBytes, setFreeDiskBytes] = useState<number>(0);
   const [diskPaused, setDiskPaused] = useState<boolean>(false);
+  const [providersStatus, setProvidersStatus] =
+    useState<ProvidersStatusResponse | null>(null);
   const [connectionState, setConnectionState] = useState<
     'connecting' | 'live' | 'offline'
   >('connecting');
@@ -69,7 +78,10 @@ export function App() {
 
   const refreshState = useCallback(async () => {
     try {
-      const live = await fetchLiveState();
+      const [live, providers] = await Promise.all([
+        fetchLiveState(),
+        apiGetProvidersStatus().catch(() => null),
+      ]);
       setBounties(live.bounties);
       setChannels(live.channels);
       setClips(live.clips);
@@ -79,6 +91,7 @@ export function App() {
       setQuota(live.quota);
       setFreeDiskBytes(live.freeDiskBytes);
       setDiskPaused(live.diskPaused);
+      if (providers) setProvidersStatus(providers);
       setConnectionState('live');
       setSelectedClipId((prev) => prev || live.clips[0]?.id || '');
     } catch {
@@ -94,6 +107,9 @@ export function App() {
       setConnectionState('live');
       void refreshState();
     };
+    const onFocus = () => {
+      void refreshState();
+    };
     es.addEventListener('connected', () => setConnectionState('live'));
     es.addEventListener('state.changed', onEvent);
     es.addEventListener('job.claimed', onEvent);
@@ -101,8 +117,12 @@ export function App() {
     es.addEventListener('job.failed', onEvent);
     es.addEventListener('disk.low', onEvent);
     es.onerror = () => setConnectionState('offline');
+    window.addEventListener('focus', onFocus);
 
-    return () => es.close();
+    return () => {
+      es.close();
+      window.removeEventListener('focus', onFocus);
+    };
   }, [refreshState]);
 
   const pendingApprovalCount = useMemo(
@@ -206,6 +226,11 @@ export function App() {
               channels={channels}
               clips={visibleClips}
               dailyMetrics={dailyMetrics}
+              providersStatus={providersStatus}
+              onConnectContentRewards={async () => {
+                const { authUrl } = await apiStartContentRewardsOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
               onNavigate={setActive}
             />
           )}
@@ -293,6 +318,7 @@ export function App() {
               bounties={visibleBounties}
               clips={clips}
               publications={publications}
+              providersStatus={providersStatus}
               onPlanClipsInStudio={(bountyId, sourceAssetId) => {
                 setPlannedBountyId(bountyId);
                 setPlannedSourceAssetId(sourceAssetId);
@@ -302,10 +328,35 @@ export function App() {
                 const { authUrl } = await apiStartContentRewardsOAuth();
                 window.open(authUrl, '_blank', 'noopener,noreferrer');
               }}
+              onDisconnectContentRewards={async () => {
+                await apiDisconnectContentRewards();
+                await refreshState();
+              }}
               onSyncBounties={async () => {
                 const res = await apiSyncBounties();
                 await refreshState();
                 return `Synced ${res.syncedCount} Bounty(ies), archived ${res.archivedCount}, extracted ${res.extractedAssetsCount} Source Asset(s).`;
+              }}
+              onConnectWhop={async (apiKey, companyId) => {
+                await apiConnectWhop(apiKey, companyId);
+                await refreshState();
+              }}
+              onSyncWhop={async () => {
+                const res = await apiSyncWhopBounties();
+                await refreshState();
+                return `Synced ${res.syncedCount} Whop Bounty(ies).`;
+              }}
+              onDisconnectWhop={async () => {
+                await apiDisconnectWhop();
+                await refreshState();
+              }}
+              onConnectGoogleDrive={async () => {
+                const { authUrl } = await apiStartGoogleDriveOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
+              onConnectYouTube={async () => {
+                const { authUrl } = await apiStartYouTubeOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
               }}
               onCreateBounty={async (input) => {
                 await apiCreateBounty(input);
@@ -336,6 +387,37 @@ export function App() {
           {active === 'channels' && (
             <ChannelsView
               channels={channels}
+              providersStatus={providersStatus}
+              onConnectContentRewards={async () => {
+                const { authUrl } = await apiStartContentRewardsOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
+              onDisconnectContentRewards={async () => {
+                await apiDisconnectContentRewards();
+                await refreshState();
+              }}
+              onSyncContentRewards={async () => {
+                const res = await apiSyncBounties();
+                await refreshState();
+                return `Synced ${res.syncedCount} Bounty(ies), archived ${res.archivedCount}, extracted ${res.extractedAssetsCount} Source Asset(s).`;
+              }}
+              onConnectWhop={async (apiKey, companyId) => {
+                await apiConnectWhop(apiKey, companyId);
+                await refreshState();
+              }}
+              onSyncWhop={async () => {
+                const res = await apiSyncWhopBounties();
+                await refreshState();
+                return `Synced ${res.syncedCount} Whop Bounty(ies).`;
+              }}
+              onDisconnectWhop={async () => {
+                await apiDisconnectWhop();
+                await refreshState();
+              }}
+              onConnectGoogleDrive={async () => {
+                const { authUrl } = await apiStartGoogleDriveOAuth();
+                window.open(authUrl, '_blank', 'noopener,noreferrer');
+              }}
               onConnectYouTube={async () => {
                 const { authUrl } = await apiStartYouTubeOAuth();
                 window.open(authUrl, '_blank', 'noopener,noreferrer');

@@ -11,12 +11,14 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
+import { ConnectionsPanel } from '../components/ConnectionsPanel';
 import { Select } from '../components/Select';
 import { apiExploreBounties } from '../data/api';
 import type {
   Bounty,
   Clip,
   ExploreBountiesResponse,
+  ProvidersStatusResponse,
   Publication,
 } from '../data/types';
 
@@ -28,8 +30,15 @@ export interface BountiesViewProps {
   bounties: Bounty[];
   clips: Clip[];
   publications: Publication[];
+  providersStatus: ProvidersStatusResponse | null;
   onConnectContentRewards: () => Promise<void>;
+  onDisconnectContentRewards: () => Promise<void>;
   onSyncBounties: () => Promise<string>;
+  onConnectWhop: (apiKey: string, companyId?: string) => Promise<void>;
+  onSyncWhop: () => Promise<string>;
+  onDisconnectWhop: () => Promise<void>;
+  onConnectGoogleDrive: () => Promise<void>;
+  onConnectYouTube: () => Promise<void>;
   onCreateBounty: (input: {
     name: string;
     cpmCents: number;
@@ -47,8 +56,15 @@ export function BountiesView({
   bounties,
   clips,
   publications,
+  providersStatus,
   onConnectContentRewards,
+  onDisconnectContentRewards,
   onSyncBounties,
+  onConnectWhop,
+  onSyncWhop,
+  onDisconnectWhop,
+  onConnectGoogleDrive,
+  onConnectYouTube,
   onCreateBounty,
   onToggleStatus,
   onAttachSource,
@@ -385,6 +401,18 @@ export function BountiesView({
           </button>
         </div>
       </div>
+
+      <ConnectionsPanel
+        status={providersStatus}
+        onConnectContentRewards={onConnectContentRewards}
+        onSyncContentRewards={onSyncBounties}
+        onDisconnectContentRewards={onDisconnectContentRewards}
+        onConnectWhop={onConnectWhop}
+        onSyncWhop={onSyncWhop}
+        onDisconnectWhop={onDisconnectWhop}
+        onConnectGoogleDrive={onConnectGoogleDrive}
+        onConnectYouTube={onConnectYouTube}
+      />
 
       {/* Sub-tabs: Joined vs Explore Latest */}
       <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-white p-1">

@@ -8,6 +8,7 @@ import type {
   DailyMetricPoint,
   ExploreBountiesResponse,
   ModelCostRate,
+  ProvidersStatusResponse,
   Publication,
   RevisionComment,
   SourceHotspot,
@@ -560,6 +561,82 @@ export async function apiUpdateCostRate(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiGetProvidersStatus(): Promise<ProvidersStatusResponse> {
+  const res = await fetch('/api/providers/status', { cache: 'no-store' });
+  if (!res.ok) {
+    // Graceful fallback to individual Content Rewards status if unified endpoint errors
+    const crRes = await fetch('/api/auth/content-rewards/status', {
+      cache: 'no-store',
+    }).catch(() => null);
+    const crJson = crRes && crRes.ok ? ((await crRes.json()) as { connected: boolean }) : { connected: false };
+    return {
+      contentRewards: {
+        connected: crJson.connected,
+        authStartUrl: '/api/auth/content-rewards/start',
+        syncUrl: '/api/bounties/sync',
+      },
+      whop: {
+        connected: false,
+        connectUrl: '/api/providers/whop/connect',
+        syncUrl: '/api/providers/whop/sync',
+      },
+      googleDrive: {
+        connected: false,
+        folderId: null,
+        deleteLocalAfterUpload: false,
+        authStartUrl: '/api/auth/google-drive/start',
+      },
+      youtube: {
+        channelCount: 0,
+        authStartUrl: '/api/auth/youtube/start',
+      },
+    };
+  }
+  return res.json();
+}
+
+export async function apiDisconnectContentRewards(): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/auth/content-rewards/disconnect', {
+    method: 'POST',
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiStartGoogleDriveOAuth(): Promise<{ authUrl: string }> {
+  const res = await fetch('/api/auth/google-drive/start', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiConnectWhop(
+  apiKey: string,
+  companyId?: string,
+): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/providers/whop/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ apiKey, companyId }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiSyncWhopBounties(): Promise<{
+  syncedCount: number;
+  archivedCount?: number;
+}> {
+  const res = await fetch('/api/providers/whop/sync', { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function apiDisconnectWhop(): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/providers/whop/disconnect', { method: 'POST' });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
