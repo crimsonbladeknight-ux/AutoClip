@@ -9,6 +9,7 @@ export interface StaticEnvConfig {
   youtubeClientId: string;
   youtubeClientSecret: string;
   geminiApiKey: string;
+  anthropicApiKey?: string;
 }
 
 export function loadStaticEnv(envFilePath: string, processEnv: NodeJS.ProcessEnv = process.env): StaticEnvConfig {
@@ -29,10 +30,17 @@ export function loadStaticEnv(envFilePath: string, processEnv: NodeJS.ProcessEnv
     }
   }
 
+  const pick = (key: string): string => {
+    const fromFile = fileValues[key];
+    if (fromFile && fromFile.length > 0) return fromFile;
+    return processEnv[key] ?? '';
+  };
+
   return {
-    youtubeClientId: processEnv.YOUTUBE_CLIENT_ID ?? fileValues.YOUTUBE_CLIENT_ID ?? '',
-    youtubeClientSecret: processEnv.YOUTUBE_CLIENT_SECRET ?? fileValues.YOUTUBE_CLIENT_SECRET ?? '',
-    geminiApiKey: processEnv.GEMINI_API_KEY ?? fileValues.GEMINI_API_KEY ?? '',
+    youtubeClientId: pick('YOUTUBE_CLIENT_ID'),
+    youtubeClientSecret: pick('YOUTUBE_CLIENT_SECRET'),
+    geminiApiKey: pick('GEMINI_API_KEY'),
+    anthropicApiKey: pick('ANTHROPIC_API_KEY'),
   };
 }
 
