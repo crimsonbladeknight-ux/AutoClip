@@ -75,7 +75,10 @@ export async function syncJoinedBounties(params: {
       rulesToSave = existingRules;
     } else {
       try {
-        const extracted = await adapters.llmSelector.extractRules(item.rawDescription);
+        const targetBountyId = existing ? String(existing.id) : `bty_${item.externalId}`;
+        const extracted = await adapters.llmSelector.extractRules(item.rawDescription, {
+          bountyId: targetBountyId,
+        });
         rulesToSave = {
           minSec: extracted.minSec,
           maxSec: extracted.maxSec,

@@ -93,6 +93,11 @@ export async function applyRevisionChanges(params: {
   const patched = await params.adapters.llmSelector.patchRecipe({
     currentRecipeJson: ctx.recipe_json,
     comments: commentRows.map((c) => c.text),
+    context: {
+      bountyId: ctx.bounty_id,
+      clipId: ctx.clip_id,
+      clipVersionId: ctx.version_id,
+    },
   });
 
   const parsedRecipe = JSON.parse(patched.patchedRecipeJson) as Record<string, unknown>;

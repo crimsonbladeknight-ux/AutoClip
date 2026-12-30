@@ -14,7 +14,7 @@ Given the findings from [03: Local Clipping, Transcription & Rendering Stack Res
 ## Answer
 
 1. **Pipeline Stack (v1):**
-   - Two-phase `yt-dlp.exe` (audio-only for transcription → padded `--download-sections` stream copy), **Deepgram Nova-3** behind a `Transcriber` adapter (word-level timestamps + diarization), and **Remotion** (`@remotion/renderer`, `@remotion/captions`, Windows NVENC) behind a `ClipRenderer` adapter so local Whisper or FFmpeg+ASS can plug in later.
+   - Two-phase `yt-dlp.exe` (audio-only for transcription → padded `--download-sections` stream copy), local **`@remotion/whisper-webgpu`** behind a `Transcriber` adapter (word-level timestamps, zero API key), and **Remotion** (`@remotion/renderer`, `@remotion/captions`, Windows NVENC) behind a `ClipRenderer` adapter so cloud Deepgram or FFmpeg+ASS can plug in later.
    - Ship 3 built-in 9:16 Remotion presets (`bold-pop`, `clean-box`, `split-focus`) with tunable accent color, font size, and hook banner toggle.
 2. **Batch & Version Defaults:**
    - Default to **3 distinct Clips × 2 initial Clip Versions** per **Source Asset** run (configurable per run), varying hook text, caption style preset, or framing/pacing.

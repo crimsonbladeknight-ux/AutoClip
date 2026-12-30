@@ -16,6 +16,8 @@ export interface RenderRecipe {
   accentColor: string;
   fontSize?: 'md' | 'lg' | 'xl';
   showHookBanner?: boolean;
+  trimStartSec?: number;
+  captions?: Array<{ text: string; startSec: number; endSec: number }>;
 }
 
 function hexToAssColor(hex: string): string {
@@ -46,6 +48,18 @@ export function buildHookAssSubtitle(recipe: RenderRecipe, durationSec: number):
     .replace(/[{}\\]/g, '')
     .trim();
 
+  const captionEvents = (recipe.captions ?? [])
+    .map((c) => {
+      const safeText = String(c.text ?? '')
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/[{}\\]/g, '')
+        .trim()
+        .toUpperCase();
+      if (!safeText) return null;
+      return `Dialogue: 1,${formatAssTime(c.startSec)},${formatAssTime(c.endSec)},Caption,,0,0,0,,${safeText}`;
+    })
+    .filter((line): line is string => line !== null);
+
   return [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -55,12 +69,14 @@ export function buildHookAssSubtitle(recipe: RenderRecipe, durationSec: number):
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
     `Style: Hook,Arial,${fontSize},${accent},&H00FFFFFF,&H00111827,&H96000000,1,0,0,0,100,100,0,0,3,6,2,${alignment},72,72,${marginV},1`,
+    `Style: Caption,Arial,62,&H00FFFFFF,${accent},&H00000000,&H96000000,1,0,0,0,100,100,0,0,1,5,2,2,72,72,340,1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ...(safeHook && recipe.showHookBanner !== false
-      ? [`Dialogue: 0,${formatAssTime(0)},${formatAssTime(Math.max(1, durationSec))},Hook,,0,0,0,,${safeHook}`]
+      ? [`Dialogue: 0,${formatAssTime(0)},${formatAssTime(Math.min(4.5, Math.max(1, durationSec)))},Hook,,0,0,0,,${safeHook}`]
       : []),
+    ...captionEvents,
     '',
   ].join('\n');
 }
@@ -69,25 +85,34 @@ export function buildFfmpegVerticalArgs(params: {
   sourceSectionPath: string;
   outPath: string;
   durationSec: number;
+  trimStartSec?: number;
   assSubtitlePath?: string;
   useNvenc?: boolean;
 }): string[] {
   const codec = params.useNvenc ? 'h264_nvenc' : 'libx264';
+  const duration = Math.max(1, params.durationSec);
+  const trimStart = Math.max(0, params.trimStartSec ?? 0);
+  const fadeOutStart = Math.max(0, Number((duration - 0.25).toFixed(3)));
   const filters = ['scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920'];
   if (params.assSubtitlePath) {
     const escaped = params.assSubtitlePath.replace(/\\/g, '/').replace(/:/g, '\\:');
     filters.push(`ass='${escaped}'`);
   }
-  return [
-    '-y',
-    '-i',
-    params.sourceSectionPath,
+  const args = ['-y', '-i', params.sourceSectionPath];
+  if (trimStart > 0) {
+    args.push('-ss', String(Number(trimStart.toFixed(3))));
+  }
+  args.push(
     '-t',
-    String(Math.max(1, params.durationSec)),
+    String(Number(duration.toFixed(3))),
     '-vf',
     filters.join(','),
+    '-af',
+    `afade=t=in:st=0:d=0.15,afade=t=out:st=${fadeOutStart}:d=0.25`,
     '-c:v',
     codec,
+    '-pix_fmt',
+    'yuv420p',
     '-b:v',
     '8M',
     '-c:a',
@@ -97,7 +122,8 @@ export function buildFfmpegVerticalArgs(params: {
     '-movflags',
     '+faststart',
     params.outPath,
-  ];
+  );
+  return args;
 }
 
 /**
@@ -162,6 +188,7 @@ export class RemotionClipRendererAdapter implements ClipRendererAdapter {
         sourceSectionPath: input.sourceSectionPath,
         outPath: input.outPath,
         durationSec,
+        trimStartSec: recipe.trimStartSec ?? 0,
         assSubtitlePath: assPath,
         useNvenc: false,
       });

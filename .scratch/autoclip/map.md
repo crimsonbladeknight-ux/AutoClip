@@ -30,14 +30,14 @@ A build-ready v1 spec (ready to hand off to `/to-spec` → `/to-tickets`) for **
 - [04: Bounty Intake & Submission Workflow Design](./issues/04-bounty-intake-and-submission-design.md): Sync joined campaigns via Content Rewards MCP (manual + 15m poll + pre-upload `active` check) with manual legacy fallback; LLM-extracted editable rules + manual **Source Asset** attach; `linkedToContentRewards` channel guard; immediate post-upload MCP `create_my_submission` (idempotent retries, urgent manual fallback); Pre-post Review via MP4 export.
 - [05: Clip Generation, Deduplication & Comment-Driven Revision Design](./issues/05-clip-generation-deduplication-and-comment-revision-model.md): Two-phase `yt-dlp` + local `@remotion/whisper-webgpu` + Remotion (3 presets: `bold-pop`, `clean-box`, `split-focus`) behind adapters; 3 Clips × 2 Versions default from immutable **Clip Recipes**; >30% span + >0.75 transcript dedup + same-Channel hard-block; operator + YouTube-comment **Revision Comments** drive immediate `v(N+1)` recipe patches or full Re-Makes.
 - [06: Clip Version & Revision State Machine Prototype](./issues/06-clip-version-state-machine-prototype.md): Validated pure `AutoClipMachine` reducer (preserved on branch `prototype/clip-state-machine` at `prototype-clip-state-machine.html`) and lifted hardened invariants into `src/domain/clip-state-machine.ts`.
+- [07: Approval, Revision & Performance Dashboard UI Prototype](./issues/07-approval-and-revision-ui-prototype.md): Selected **Variant A — Split Studio** (2-up synchronized 9:16 compare, right Revision/Approval drawer, bottom Publications & Earnings strip); multi-variant prototype archived on branch `prototype/dashboard-ui` (`98a234a`).
 - [08: YouTube OAuth & Test Channel Provisioning](./issues/08-youtube-oauth-and-channel-setup.md): Provisioned Google Cloud YouTube Data & Analytics APIs + Desktop OAuth client + Gemini API key in `.env` (via `scripts/setup-connections.sh`), and confirmed YouTube Channel(s) linked in Content Rewards.
 - [09: Views, Comments & Earnings Tracking Design](./issues/09-views-comments-and-earnings-tracking-design.md): Tiered `videos.batchGetStats` polling (15m/1h/6h/24h, 50 IDs/call, 9k/day cap), on-demand + capped `commentThreads.list`, integer-cents CPM/per-post/pool earnings with 10% fee & budget cap (`src/domain/earnings-and-tracking.ts`), and delta-deduped metric snapshots.
 - [10: Infrastructure — Job Queue, Retries, Quota, SQLite Schema & Testing Seams](./issues/10-infrastructure-queue-schema-and-seams.md): SQLite WAL job queue with per-lane concurrency (1 NVENC render, 1 upload/channel, `submit_cr` highest priority), 5 GB disk guard & retention windows, midnight-PT quota ledger (`src/infra/quota-and-jobs.ts`), 12-table DDL + media layout + 7 external adapter seams (`src/infra/schema.ts`).
 
 ## Not yet specified
 
-- None — all infrastructure and credential decisions are locked. Only one operator action remains:
-  - [07: Approval, Revision & Performance Dashboard UI Prototype](./issues/07-approval-and-revision-ui-prototype.md) (`in_review`): pick layout variant (`A` / `B` / `C` or hybrid) in `prototype-dashboard-ui.html`.
+- None — **10/10 Wayfinder tickets resolved**. Ready for v1 implementation; see [`docs/spec-v1.md`](../../docs/spec-v1.md) and [`docs/tickets-v1.md`](../../docs/tickets-v1.md).
 
 ## Out of scope
 

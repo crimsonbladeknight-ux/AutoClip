@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=5
 
 banner "AutoClip v1 — Connections Setup"
 
@@ -248,16 +248,7 @@ ask_secret YOUTUBE_CLIENT_SECRET "Paste YouTube OAuth Client Secret:"
 write_env YOUTUBE_CLIENT_ID "$YOUTUBE_CLIENT_ID"
 write_env YOUTUBE_CLIENT_SECRET "$YOUTUBE_CLIENT_SECRET"
 
-# ── Stage 4: Deepgram Nova-3 API Key ──────────────────────────────────────
-stage "Deepgram Nova-3: Transcription API key"
-say "Deepgram Nova-3 handles word-level timestamps & diarization (~700+ hrs free credit)."
-open_url "https://console.deepgram.com/"
-step "Sign in (or create a free account) -> open 'API Keys' -> 'Create a New API Key'."
-step "Name it 'AutoClip', keep Member/Usage permissions, and copy the key."
-ask_secret DEEPGRAM_API_KEY "Paste Deepgram API key:"
-write_env DEEPGRAM_API_KEY "$DEEPGRAM_API_KEY"
-
-# ── Stage 5: Google Gemini API Key ────────────────────────────────────────
+# ── Stage 4: Google Gemini API Key ────────────────────────────────────────
 stage "Google Gemini: LLM API key"
 say "Gemini extracts Bounty rules, selects non-duplicate Clips, and patches Clip Recipes"
 say "from Revision Comments."
@@ -266,7 +257,7 @@ step "Click 'Create API key' (or copy an existing key) in Google AI Studio."
 ask_secret GEMINI_API_KEY "Paste Gemini API key:"
 write_env GEMINI_API_KEY "$GEMINI_API_KEY"
 
-# ── Stage 6: Content Rewards Account Link ─────────────────────────────────
+# ── Stage 5: Content Rewards Account Link ─────────────────────────────────
 stage "Content Rewards: Link YouTube Channel(s)"
 say "Content Rewards requires each posting YouTube Channel to be linked before"
 say "AutoClip can submit published URLs within the 30-minute post-publish window."

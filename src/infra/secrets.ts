@@ -10,6 +10,7 @@ export interface StaticEnvConfig {
   youtubeClientSecret: string;
   geminiApiKey: string;
   anthropicApiKey?: string;
+  groqApiKey?: string;
 }
 
 export function loadStaticEnv(envFilePath: string, processEnv: NodeJS.ProcessEnv = process.env): StaticEnvConfig {
@@ -41,6 +42,7 @@ export function loadStaticEnv(envFilePath: string, processEnv: NodeJS.ProcessEnv
     youtubeClientSecret: pick('YOUTUBE_CLIENT_SECRET'),
     geminiApiKey: pick('GEMINI_API_KEY'),
     anthropicApiKey: pick('ANTHROPIC_API_KEY'),
+    groqApiKey: pick('GROQ_API_KEY'),
   };
 }
 

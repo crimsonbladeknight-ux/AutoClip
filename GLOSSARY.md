@@ -39,3 +39,11 @@ _Avoid_: Upload, post, upload record
 **Submission**:
 The Content Rewards record linking a **Publication** to a **Bounty**, tracking its external submission ID, review state (`pending`, `approved`, `rejected`), flags, review comments, and tracking window end time.
 _Avoid_: Entry, claim, post submission
+
+**Source Hotspot**:
+A candidate timestamp window on a **Source Asset** surfaced from audience engagement signals—specifically comment timestamp mentions weighted by likes and replies, or YouTube "Most Replayed" heatmap peaks—used to guide **Clip** selection.
+_Avoid_: Peak, highlight, viral moment, timestamp hit
+
+**Cost Ledger Entry**:
+An immutable record of metered external API spend (provider, model, token or media units, and USD cost) attributed to a **Bounty**, **Clip**, or **Clip Version** for overall and per-video cost and ROI analytics.
+_Avoid_: Usage log, billing row, expense

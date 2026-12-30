@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { AutoClipDb } from './db.ts';
 import { MIN_FREE_DISK_BYTES } from './quota-and-jobs.ts';
 
-test('AutoClipDb initializes 12 tables, enforces FK and active (clip_id, channel_id) uniqueness while allowing upload_failed retries', () => {
+test('AutoClipDb initializes 15 tables, enforces FK and active (clip_id, channel_id) uniqueness while allowing upload_failed retries', () => {
   const db = new AutoClipDb(':memory:');
   try {
     const tables = db.listTables();
-    assert.equal(tables.length, 12);
+    assert.equal(tables.length, 15);
     assert.equal(db.foreignKeysEnabled(), true);
 
     db.upsertBounty({

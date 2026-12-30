@@ -2,7 +2,7 @@ import type http from 'node:http';
 import type { AutoClipDb } from '../infra/db.ts';
 import type { ExternalAdapters } from '../infra/adapters.ts';
 import type { WorkerRunner } from '../worker/runner.ts';
-import { ContentRewardsMcpAdapter } from '../adapters/content-rewards-mcp.ts';
+import { ContentRewardsMcpAdapter, CR_TOKEN_REF } from '../adapters/content-rewards-mcp.ts';
 import { syncJoinedBounties } from '../app/bounty-sync.ts';
 
 export interface RouteContext {
@@ -15,6 +15,8 @@ export interface RouteContext {
   adapters: ExternalAdapters;
   worker: WorkerRunner;
   readJsonBody: () => Promise<Record<string, unknown>>;
+
+
   sendJson: (status: number, payload: unknown) => void;
 }
 
@@ -53,6 +55,12 @@ export async function handleBountyRoutes(ctx: RouteContext): Promise<boolean> {
       sendJson(400, { error: 'Content Rewards MCP OAuth adapter is not active' });
       return true;
     }
+    const oauthError = url.searchParams.get('error');
+    if (oauthError) {
+      const desc = url.searchParams.get('error_description') ?? oauthError;
+      sendJson(400, { error: oauthError, errorDescription: desc });
+      return true;
+    }
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     if (!code || !state) {
@@ -60,11 +68,24 @@ export async function handleBountyRoutes(ctx: RouteContext): Promise<boolean> {
       return true;
     }
     await crAdapter.completeOAuth({ code, state });
+    try {
+      await syncJoinedBounties({ db, adapters });
+    } catch {
+      // Non-fatal: user can manually re-sync from Bounties tab
+    }
     worker.emitEvent('state.changed', { reason: 'content_rewards.connected' });
     ctx.res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     ctx.res.end(
-      '<html><body style="font-family:sans-serif;padding:32px"><h2>Content Rewards Connected</h2><p>OAuth token encrypted with Windows DPAPI. You can close this tab and return to AutoClip.</p></body></html>',
+      '<html><body style="font-family:sans-serif;padding:32px"><h2>Content Rewards Connected</h2><p>OAuth token encrypted with Windows DPAPI and joined Bounties synced. You can close this tab and return to AutoClip.</p></body></html>',
     );
+    return true;
+  }
+
+  // Disconnect Content Rewards OAuth
+  if (method === 'POST' && pathname === '/api/auth/content-rewards/disconnect') {
+    await adapters.secrets.deleteToken(CR_TOKEN_REF);
+    worker.emitEvent('state.changed', { reason: 'content_rewards.disconnected' });
+    sendJson(200, { connected: false });
     return true;
   }
 

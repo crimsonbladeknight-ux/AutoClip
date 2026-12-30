@@ -22,10 +22,11 @@ Recommended Windows + TypeScript-first stack for AutoClip v1:
    - Use a **two-phase download**: fast audio-only fetch (`-f "bestaudio/best"`) for transcription/moment selection, then padded `--download-sections "*MM:SS-MM:SS"` **without** `--force-keyframes-at-cuts` (fast stream copy) and exact frame-accurate trimming during render. Validate Twitch VOD section durations via `ffprobe` (known HLS section quirks).
    - Do **not** rely on `--cookies-from-browser chrome` on Windows (broken by Chrome DB locking and v20 App-Bound Encryption/DPAPI). Support optional user-exported Netscape `--cookies cookies.txt` only when auth is required.
 
-2. **Word-Level Transcription (Deepgram Nova-3 primary + local GPU fallback):**
-   - **Primary (v1 default): Deepgram Nova-3 (`@deepgram/sdk`)** — native word-level timestamps (`start`, `end`, `punctuated_word`, free pre-recorded diarization), **2 GB** file limit (no chunking), **$0.0043/min** (~$0.26/hr) with **$200 non-expiring free credit** (~700+ hrs), zero Windows CUDA/DLL friction.
+2. **Word-Level Transcription (`@remotion/whisper-webgpu` local primary + cloud fallback):**
+   - **Primary (v1 default — operator pick): `@remotion/whisper-webgpu`** — 100% local, zero API key, pure TypeScript/Node via `onnxruntime-node` Dawn WebGPU with word-level timestamps (requires local GPU; queued at concurrency `1` to avoid GPU contention with Remotion NVENC).
+   - **Cloud fallback:** Deepgram Nova-3 (`@deepgram/sdk`) behind `TranscriberAdapter` if offloading transcription off local GPU is ever desired ($200 free credit, 2 GB file limit).
+   - **Other local fallbacks:** self-built `whisper.cpp` (`--dtw`, CUDA/Vulkan) or `faster-whisper` (~45x real-time on NVIDIA GPU, adds Python + CUDA 12/cuDNN 9 setup).
    - **Disqualified: OpenAI Audio API** — `whisper-1` is deprecated and shuts down **February 26, 2027**; its replacement `gpt-transcribe` does **not** support `timestamp_granularities[]`, and the API has a 25 MB file limit.
-   - **Local fallback:** `@remotion/whisper-webgpu` (replaces deprecated `@remotion/whisper-web`; pure TS/Node via `onnxruntime-node` Dawn WebGPU, requires GPU) or self-built `whisper.cpp` (`--dtw`, CUDA/Vulkan) / `faster-whisper` (fastest local GPU at ~45x real-time with `batch_size=8`, but adds Python + CUDA 12/cuDNN 9 Windows setup friction). Note `@remotion/install-whisper-cpp` only ships CPU-only Windows prebuilts up to v1.6.0.
 
 3. **Vertical 9:16 Rendering + Animated Captions (Hybrid FFmpeg + Remotion):**
    - Use **FFmpeg** for ingest pre-trimming, audio extraction, and optional ultra-fast ASS draft renders (`h264_nvenc`).

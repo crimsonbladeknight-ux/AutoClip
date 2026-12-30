@@ -83,6 +83,7 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
     url.searchParams.set('code_challenge', codeChallenge);
     url.searchParams.set('code_challenge_method', 'S256');
     url.searchParams.set('state', state);
+    url.searchParams.set('resource', CR_MCP_URL);
     url.searchParams.set(
       'scope',
       'org:read campaigns:read my_submissions:write submissions:read earnings:read',
@@ -102,6 +103,7 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
       code: params.code,
       redirect_uri: session.redirectUri,
       code_verifier: session.codeVerifier,
+      resource: CR_MCP_URL,
     });
     const res = await this.fetchImpl(CR_OAUTH_TOKEN_URL, {
       method: 'POST',
@@ -158,6 +160,7 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
       grant_type: 'refresh_token',
       client_id: tokens.clientId,
       refresh_token: tokens.refreshToken,
+      resource: CR_MCP_URL,
     });
     const res = await this.fetchImpl(CR_OAUTH_TOKEN_URL, {
       method: 'POST',
@@ -189,7 +192,7 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
-        Accept: 'application/json',
+        Accept: 'application/json, text/event-stream',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
@@ -201,10 +204,26 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
     if (!res.ok) {
       throw new Error(`MCP tool "${name}" failed (${res.status}): ${await res.text()}`);
     }
-    const rpc = (await res.json()) as {
+    const contentType = res.headers.get('content-type') ?? '';
+    let rpc: {
       error?: { message?: string };
       result?: { structuredContent?: T; content?: Array<{ type: string; text?: string }> };
     };
+    if (contentType.includes('text/event-stream')) {
+      const sseText = await res.text();
+      const dataLines = sseText
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
+        .filter((line) => line.length > 0 && line !== '[DONE]');
+      const lastJson = dataLines[dataLines.length - 1];
+      if (!lastJson) {
+        throw new Error(`MCP tool "${name}" returned empty SSE stream`);
+      }
+      rpc = JSON.parse(lastJson) as typeof rpc;
+    } else {
+      rpc = (await res.json()) as typeof rpc;
+    }
     if (rpc.error) {
       throw new Error(`MCP tool "${name}" error: ${rpc.error.message ?? 'unknown'}`);
     }
@@ -219,6 +238,12 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
     Array<{ externalId: string; name: string; status: string; rawDescription: string }>
   > {
     const data = await this.callMcpTool<{
+      data?: Array<{
+        id: string;
+        name: string;
+        status: string;
+        description?: string;
+      }>;
       campaigns?: Array<{
         id: string;
         name: string;
@@ -227,7 +252,8 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
       }>;
     }>('list_my_campaigns', { limit: 25 });
 
-    return (data.campaigns ?? []).map((c) => ({
+    const rows = data.data ?? data.campaigns ?? [];
+    return rows.map((c) => ({
       externalId: c.id,
       name: c.name,
       status: c.status,
@@ -263,15 +289,21 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
     }>
   > {
     const data = await this.callMcpTool<{
+      data?: Array<{
+        id: string;
+        status: string;
+        flagged?: boolean;
+        review_comment?: string | null;
+      }>;
       submissions?: Array<{
         id: string;
         status: string;
         flagged?: boolean;
         review_comment?: string | null;
       }>;
-    }>('list_my_submissions', { limit: 50 });
+    }>('list_my_submissions', { limit: 25 });
 
-    return (data.submissions ?? []).map((s) => ({
+    return (data.data ?? data.submissions ?? []).map((s) => ({
       externalSubmissionId: s.id,
       status: s.status,
       flagged: Boolean(s.flagged),
@@ -289,6 +321,14 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
     }>
   > {
     const data = await this.callMcpTool<{
+      data?: Array<{
+        id: string;
+        campaign_id?: string | null;
+        amount?: { value: number } | number;
+        status: string;
+        settled_at?: string;
+        created_at?: string;
+      }>;
       payouts?: Array<{
         id: string;
         campaign_id?: string | null;
@@ -297,9 +337,9 @@ export class ContentRewardsMcpAdapter implements BountySourceAdapter {
         settled_at?: string;
         created_at?: string;
       }>;
-    }>('list_my_payouts', { limit: 50 });
+    }>('list_my_payouts', { limit: 25 });
 
-    return (data.payouts ?? []).map((p) => ({
+    return (data.data ?? data.payouts ?? []).map((p) => ({
       externalPayoutId: p.id,
       externalBountyId: p.campaign_id ?? null,
       amountCents: typeof p.amount === 'number' ? p.amount : Number(p.amount?.value ?? 0),

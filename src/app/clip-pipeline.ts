@@ -9,8 +9,13 @@ import {
   type VisualPreset,
 } from '../domain/clip-state-machine.ts';
 import { JobExecutionError, type WorkerRunner } from '../worker/runner.ts';
-import type { GoogleDriveCloudStorageAdapter } from '../adapters/google-drive-storage.ts';
 import { listSourceHotspots } from './hotspot-service.ts';
+import {
+  extractClipCaptionChunks,
+  formatTimestampedTranscript,
+  snapClipToSentenceBoundaries,
+  type TranscriptWord,
+} from '../domain/clip-boundaries.ts';
 
 
 const PRESET_ROTATION: Array<{ preset: VisualPreset; accentColor: string; label: string }> = [
@@ -124,10 +129,7 @@ export function unlockClipDedup(params: {
   params.worker.emitEvent('state.changed', { reason: 'clip.dedup_unlocked', clipId: params.clipId });
 }
 
-export function registerClipPipelineHandlers(
-  worker: WorkerRunner,
-  googleDrive?: GoogleDriveCloudStorageAdapter,
-): void {
+export function registerClipPipelineHandlers(worker: WorkerRunner): void {
   const paths = mediaPaths(worker.mediaRoot);
 
   // Stage 1: Phase 1 audio-only download
@@ -220,9 +222,11 @@ export function registerClipPipelineHandlers(
     }
 
     const rawTranscript = JSON.parse(await fs.readFile(asset.transcript_path, 'utf8')) as {
-      words: Array<{ word: string; startSec: number; endSec: number }>;
+      words: TranscriptWord[];
     };
-    const transcriptText = rawTranscript.words.map((w) => w.word).join(' ');
+    const transcriptText =
+      formatTimestampedTranscript(rawTranscript.words) ||
+      rawTranscript.words.map((w) => w.word).join(' ');
 
     const rules = JSON.parse(bounty.rules_json) as Record<string, unknown> & {
       minSec?: number;
@@ -254,6 +258,7 @@ export function registerClipPipelineHandlers(
       transcript: transcriptText,
       rulesJson: enrichedRulesJson,
       count: payload.clipCount,
+      context: { bountyId: payload.bountyId },
     });
 
     // Load ALL existing Clips in this Bounty (active, published, rejected) for two-layer dedup
@@ -285,8 +290,21 @@ export function registerClipPipelineHandlers(
 
     let acceptedCount = 0;
     for (let i = 0; i < candidates.length; i++) {
-      const cand = candidates[i];
-      if (cand.startMs < 0 || cand.endMs <= cand.startMs) continue;
+      const rawCand = candidates[i];
+      if (rawCand.startMs < 0 || rawCand.endMs <= rawCand.startMs) continue;
+      const snapped = snapClipToSentenceBoundaries({
+        startMs: rawCand.startMs,
+        endMs: rawCand.endMs,
+        words: rawTranscript.words,
+        minSec,
+        maxSec,
+      });
+      const cand = {
+        ...rawCand,
+        startMs: snapped.startMs,
+        endMs: snapped.endMs,
+        transcript: snapped.transcript || rawCand.transcript,
+      };
       const durSec = (cand.endMs - cand.startMs) / 1000;
       if (durSec < minSec || durSec > maxSec) continue;
 
@@ -324,6 +342,7 @@ export function registerClipPipelineHandlers(
         versions: [],
       });
 
+      const captions = extractClipCaptionChunks(rawTranscript.words, cand.startMs, cand.endMs);
       for (let vIdx = 0; vIdx < payload.versionsPerClip; vIdx++) {
         const style = PRESET_ROTATION[vIdx % PRESET_ROTATION.length];
         const verId = `${clipId}_v${vIdx + 1}`;
@@ -335,6 +354,7 @@ export function registerClipPipelineHandlers(
           accentColor: style.accentColor,
           fontSize: 'lg',
           showHookBanner: true,
+          captions,
         });
 
         ctx.db.insertClipVersion({
@@ -377,7 +397,7 @@ export function registerClipPipelineHandlers(
 
     const row = ctx.db.db
       .prepare(
-        `SELECT cv.id, cv.recipe_json, c.status AS clip_status, sa.source_url, sa.local_video_path
+        `SELECT cv.id, cv.recipe_json, c.status AS clip_status, sa.source_url, sa.local_video_path, sa.transcript_path
          FROM clip_versions cv
          JOIN clips c ON c.id = cv.clip_id
          JOIN source_assets sa ON sa.id = c.source_asset_id
@@ -390,6 +410,7 @@ export function registerClipPipelineHandlers(
           clip_status: string;
           source_url: string | null;
           local_video_path: string | null;
+          transcript_path: string | null;
         }
       | undefined;
 
@@ -415,20 +436,37 @@ export function registerClipPipelineHandlers(
     const outPath = paths.versionVideo(payload.clipId, payload.clipVersionId);
 
     try {
+      const startSec = recipe.startMs / 1000;
+      const endSec = recipe.endMs / 1000;
+      const sectionLeadInSec = Math.min(5, Math.max(0, startSec));
       await ctx.adapters.mediaDownloader.downloadSection(
         sourceInput,
-        recipe.startMs / 1000,
-        recipe.endMs / 1000,
+        startSec,
+        endSec,
         sectionPath,
       );
+      const parsedRecipe = JSON.parse(row.recipe_json) as Record<string, unknown>;
+      if (!Array.isArray(parsedRecipe.captions) && row.transcript_path) {
+        try {
+          const rawT = JSON.parse(await fs.readFile(row.transcript_path, 'utf8')) as {
+            words?: TranscriptWord[];
+          };
+          if (Array.isArray(rawT.words) && rawT.words.length > 0) {
+            parsedRecipe.captions = extractClipCaptionChunks(rawT.words, recipe.startMs, recipe.endMs);
+          }
+        } catch {
+          // Captions optional if transcript file was cleaned up
+        }
+      }
+      parsedRecipe.trimStartSec = sectionLeadInSec;
       await ctx.adapters.clipRenderer.renderVersion({
-        recipeJson: row.recipe_json,
+        recipeJson: JSON.stringify(parsedRecipe),
         sourceSectionPath: sectionPath,
         outPath,
       });
 
-      if (googleDrive && (await googleDrive.isConnected())) {
-        const uploaded = await googleDrive.uploadClipFile({
+      if (await ctx.adapters.mediaStorage.isConnected()) {
+        const uploaded = await ctx.adapters.mediaStorage.uploadClipFile({
           localPath: outPath,
           key: `versions/${payload.clipId}/${payload.clipVersionId}.mp4`,
         });

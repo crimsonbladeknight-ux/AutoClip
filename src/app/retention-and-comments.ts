@@ -97,6 +97,11 @@ export async function synthesizeViewerCommentRevision(params: {
   const patched = await adapters.llmSelector.patchRecipe({
     currentRecipeJson: row.recipe_json,
     comments: comments.map((c) => c.text),
+    context: {
+      bountyId: row.bounty_id,
+      clipId: row.clip_id,
+      clipVersionId: row.clip_version_id,
+    },
   });
 
   const parsedRecipe = JSON.parse(patched.patchedRecipeJson) as Record<string, unknown>;

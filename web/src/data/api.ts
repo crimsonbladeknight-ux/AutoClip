@@ -152,6 +152,10 @@ export async function fetchLiveState(): Promise<LiveAppState> {
             .map((s) => s.trim().toUpperCase())
             .filter(Boolean)
             .slice(0, 3),
+          videoPath: v.video_path ? String(v.video_path) : null,
+          cloudStorageKey: v.cloud_storage_key ? String(v.cloud_storage_key) : null,
+          cloudStorageUrl: v.cloud_storage_url ? String(v.cloud_storage_url) : null,
+          errorMessage: v.error_message ? String(v.error_message) : null,
           revisionComments: comments,
         };
       });

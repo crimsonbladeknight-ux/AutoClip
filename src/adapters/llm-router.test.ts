@@ -134,18 +134,26 @@ describe('Anthropic adapter & SwitchableLlmSelectorAdapter (Gemini <-> Anthropic
       },
     });
 
-    await router.extractRules('gemini desc');
+    await router.extractRules('gemini desc', { bountyId: 'bty_gem' });
     router.setConfig({ provider: 'anthropic', model: 'claude-sonnet-5-6' });
-    await router.extractRules('anthropic desc');
+    await router.extractRules('anthropic desc', {
+      bountyId: 'bty_ant',
+      clipId: 'clip_1',
+      clipVersionId: 'clip_1_v2',
+    });
 
     assert.equal(events.length, 2);
     assert.equal(events[0].provider, 'gemini');
     assert.equal(events[0].operation, 'extract_rules');
+    assert.equal(events[0].bountyId, 'bty_gem');
     assert.equal(events[0].uncachedInputTokens, 800);
     assert.equal(events[0].cacheReadTokens, 200);
     assert.equal(events[0].billableOutputTokens, 350);
 
     assert.equal(events[1].provider, 'anthropic');
+    assert.equal(events[1].bountyId, 'bty_ant');
+    assert.equal(events[1].clipId, 'clip_1');
+    assert.equal(events[1].clipVersionId, 'clip_1_v2');
     assert.equal(events[1].uncachedInputTokens, 800);
     assert.equal(events[1].cacheReadTokens, 100);
     assert.equal(events[1].billableOutputTokens, 250);

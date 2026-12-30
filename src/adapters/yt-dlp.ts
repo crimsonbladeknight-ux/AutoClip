@@ -29,6 +29,8 @@ export function buildAudioDownloadArgs(sourceUrl: string, outPath: string, cooki
   const args = [
     '--js-runtimes',
     'node',
+    '--remote-components',
+    'ejs:github',
     '--no-playlist',
     '-f',
     'bestaudio/best',
@@ -57,6 +59,8 @@ export function buildSectionDownloadArgs(
   const args = [
     '--js-runtimes',
     'node',
+    '--remote-components',
+    'ejs:github',
     '--no-playlist',
     '--download-sections',
     section,

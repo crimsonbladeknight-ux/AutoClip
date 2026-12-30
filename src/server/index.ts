@@ -30,13 +30,13 @@ import {
 import { createTrackingRouteHandler } from './routes-tracking.ts';
 import { YtDlpMediaDownloaderAdapter } from '../adapters/yt-dlp.ts';
 import { WhisperWebGpuTranscriberAdapter } from '../adapters/transcriber-whisper.ts';
+import { SwitchableTranscriberAdapter } from '../adapters/transcriber-groq.ts';
 import { RemotionClipRendererAdapter } from '../adapters/renderer-remotion.ts';
 import { registerClipPipelineHandlers } from '../app/clip-pipeline.ts';
 import { handleClipRoutes } from './routes-clips.ts';
 import { handleRevisionRoutes } from './routes-revisions.ts';
 import { handleRetentionRoutes } from './routes-retention.ts';
 import { createV2RouteHandler } from './routes-v2.ts';
-import { createCloudStorageFromEnv } from '../adapters/cloud-storage.ts';
 import { GoogleDriveCloudStorageAdapter } from '../adapters/google-drive-storage.ts';
 import { WhopBountiesAdapter } from '../adapters/whop-bounties.ts';
 import { recordCostLedgerEntry } from '../app/cost-service.ts';
@@ -105,6 +105,13 @@ export async function createAutoClipServer(
       }
     },
   });
+  const googleDrive = new GoogleDriveCloudStorageAdapter({
+    clientId: envConfig.youtubeClientId,
+    clientSecret: envConfig.youtubeClientSecret,
+    secrets: options.adapters?.secrets ?? secretsStore,
+    folderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
+    deleteLocalAfterUpload: process.env.GOOGLE_DRIVE_KEEP_LOCAL !== 'true',
+  });
   const adapters: ExternalAdapters =
     options.adapters ??
     createFakeAdapters({
@@ -113,7 +120,10 @@ export async function createAutoClipServer(
       secrets: secretsStore,
       bountySource: new ContentRewardsMcpAdapter({ secrets: secretsStore }),
       mediaDownloader: new YtDlpMediaDownloaderAdapter(),
-      transcriber: new WhisperWebGpuTranscriberAdapter(),
+      transcriber: new SwitchableTranscriberAdapter({
+        groqApiKey: envConfig.groqApiKey,
+        local: new WhisperWebGpuTranscriberAdapter(),
+      }),
       llmSelector: llmRouter,
       clipRenderer: new RemotionClipRendererAdapter(),
       youtubeUpload: new GoogleYouTubeUploadAdapter({
@@ -121,23 +131,17 @@ export async function createAutoClipServer(
         clientSecret: envConfig.youtubeClientSecret,
         secrets: secretsStore,
       }),
+      mediaStorage: googleDrive,
     });
   clockNowMs = () => adapters.clock.nowMs();
 
-  const googleDrive = new GoogleDriveCloudStorageAdapter({
-    clientId: envConfig.youtubeClientId,
-    clientSecret: envConfig.youtubeClientSecret,
-    secrets: adapters.secrets,
-    folderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
-    deleteLocalAfterUpload: process.env.GOOGLE_DRIVE_KEEP_LOCAL !== 'true',
-  });
   const whopBounties = new WhopBountiesAdapter({
     secrets: adapters.secrets,
     envApiKey: process.env.WHOP_API_KEY,
     envCompanyId: process.env.WHOP_COMPANY_ID,
   });
   const worker = new WorkerRunner({ db, adapters, mediaRoot });
-  registerClipPipelineHandlers(worker, googleDrive);
+  registerClipPipelineHandlers(worker);
 
   worker.registerHandler('sync_cr', async (_job, ctx) => {
     await syncJoinedBounties({ db: ctx.db, adapters: ctx.adapters });
@@ -178,7 +182,6 @@ export async function createAutoClipServer(
     const res = await executeUploadJob({
       db: ctx.db,
       adapters: ctx.adapters,
-      googleDrive,
       mediaRoot,
       payload,
     });
@@ -211,13 +214,11 @@ export async function createAutoClipServer(
     llmRouter,
     worker,
   });
-  const cloudStorage = createCloudStorageFromEnv(process.env);
   const handleV2Routes = createV2RouteHandler({
     db,
     clock: adapters.clock,
     worker,
     adapters,
-    cloudStorage,
     googleDrive,
     whop: whopBounties,
   });
@@ -302,7 +303,7 @@ export async function createAutoClipServer(
       };
 
       if (await handleBountyRoutes(routeCtx)) return;
-      if (await handleClipRoutes({ ...routeCtx, googleDrive })) return;
+      if (await handleClipRoutes(routeCtx)) return;
       if (await handleRevisionRoutes(routeCtx)) return;
       if (await handleRetentionRoutes({ ...routeCtx, mediaRoot })) return;
 

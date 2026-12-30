@@ -39,6 +39,18 @@ export class AutoClipDb {
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(SCHEMA_DDL);
+    this.ensureV2Migrations();
+  }
+
+  private ensureV2Migrations(): void {
+    const cols = this.db.prepare(`PRAGMA table_info(clip_versions)`).all() as Array<{ name: string }>;
+    const names = new Set(cols.map((c) => c.name));
+    if (!names.has('cloud_storage_key')) {
+      this.db.exec(`ALTER TABLE clip_versions ADD COLUMN cloud_storage_key TEXT`);
+    }
+    if (!names.has('cloud_storage_url')) {
+      this.db.exec(`ALTER TABLE clip_versions ADD COLUMN cloud_storage_url TEXT`);
+    }
   }
 
   close(): void {

@@ -9,7 +9,6 @@ import {
   TRANSCRIPT_SIM_THRESHOLD,
 } from '../domain/clip-state-machine.ts';
 import { YouTubeApiError } from '../adapters/youtube.ts';
-import type { GoogleDriveCloudStorageAdapter } from '../adapters/google-drive-storage.ts';
 import { enqueueSubmissionForPublication } from './submission-service.ts';
 
 export interface PreUploadGuardInput {
@@ -316,7 +315,6 @@ export async function approveAndQueuePublish(params: {
 export async function executeUploadJob(params: {
   db: AutoClipDb;
   adapters: ExternalAdapters;
-  googleDrive?: GoogleDriveCloudStorageAdapter;
   mediaRoot?: string;
   payload: {
     publicationId: string;
@@ -325,7 +323,7 @@ export async function executeUploadJob(params: {
     channelId: string;
   };
 }): Promise<{ ok: true; youtubeVideoId: string } | { ok: false; errorKind: 'transient' | 'quota_exhausted' | 'permanent'; message: string }> {
-  const { db, adapters, googleDrive, mediaRoot, payload } = params;
+  const { db, adapters, mediaRoot, payload } = params;
   const nowMs = adapters.clock.nowMs();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -369,10 +367,10 @@ export async function executeUploadJob(params: {
   let tempFilePath: string | null = null;
 
   try {
-    if (!uploadPath && ver.cloud_storage_key && googleDrive) {
+    if (!uploadPath && ver.cloud_storage_key && (await adapters.mediaStorage.isConnected())) {
       const tmpBase = mediaRoot ? path.join(mediaRoot, 'tmp') : os.tmpdir();
       tempFilePath = path.join(tmpBase, `upload_${payload.publicationId}_${nowMs}.mp4`);
-      await googleDrive.downloadToTempFile(ver.cloud_storage_key, tempFilePath);
+      await adapters.mediaStorage.downloadToTempFile(ver.cloud_storage_key, tempFilePath);
       uploadPath = tempFilePath;
     }
 

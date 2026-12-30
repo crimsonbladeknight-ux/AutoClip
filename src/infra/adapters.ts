@@ -3,6 +3,7 @@ import type {
   BountySourceAdapter,
   ClipRendererAdapter,
   Clock,
+  CloudMediaStorageAdapter,
   DiskSpaceProbe,
   LlmSelectorAdapter,
   MediaDownloaderAdapter,
@@ -27,6 +28,7 @@ export interface ExternalAdapters {
   clipRenderer: ClipRendererAdapter;
   youtubeUpload: YouTubeUploadAdapter;
   youtubeStats: YouTubeStatsAdapter;
+  mediaStorage: CloudMediaStorageAdapter;
 }
 
 export class NodeDiskSpaceProbe implements DiskSpaceProbe {
@@ -80,6 +82,20 @@ export function createFakeAdapters(overrides: Partial<ExternalAdapters> = {}): E
     youtubeStats: {
       batchGetStats: async () => [],
       listComments: async () => [],
+    },
+    mediaStorage: {
+      deleteLocalAfterUpload: false,
+      isConnected: async () => false,
+      uploadClipFile: async () => {
+        throw new Error('Cloud media storage is not connected');
+      },
+      fetchMediaStream: async () => {
+        throw new Error('Cloud media storage is not connected');
+      },
+      downloadToTempFile: async () => {
+        throw new Error('Cloud media storage is not connected');
+      },
+      deleteObject: async () => {},
     },
     ...overrides,
   };

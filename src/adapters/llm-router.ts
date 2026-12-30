@@ -1,4 +1,4 @@
-import type { LlmSelectorAdapter } from '../infra/schema.ts';
+import type { LlmAttributionContext, LlmSelectorAdapter } from '../infra/schema.ts';
 import type { LlmUsageEvent } from '../app/cost-service.ts';
 import { GeminiLlmSelectorAdapter } from './llm-gemini.ts';
 import { AnthropicLlmSelectorAdapter } from './llm-anthropic.ts';
@@ -27,7 +27,8 @@ export interface LlmRouterConfig {
 
 /**
  * Runtime-switchable LlmSelectorAdapter allowing the operator to toggle
- * between Google Gemini and Anthropic Claude (and model IDs) on the fly.
+ * between Google Gemini and Anthropic Claude (and model IDs) on the fly,
+ * caching the active adapter instance instead of allocating per call.
  */
 export class SwitchableLlmSelectorAdapter implements LlmSelectorAdapter {
   private provider: LlmProvider;
@@ -37,6 +38,7 @@ export class SwitchableLlmSelectorAdapter implements LlmSelectorAdapter {
   private readonly fetchImpl?: typeof fetch;
   private readonly onUsage?: (event: LlmUsageEvent) => void;
   private readonly customAdapters?: Partial<Record<LlmProvider, LlmSelectorAdapter>>;
+  private cachedAdapter: LlmSelectorAdapter | null = null;
 
   constructor(options: {
     geminiApiKey: string;
@@ -47,7 +49,7 @@ export class SwitchableLlmSelectorAdapter implements LlmSelectorAdapter {
     onUsage?: (event: LlmUsageEvent) => void;
     customAdapters?: Partial<Record<LlmProvider, LlmSelectorAdapter>>;
   }) {
-    this.geminiApiKey = options.geminiApiKey;
+    this.geminiApiKey = options.geminiApiKey ?? '';
     this.anthropicApiKey = options.anthropicApiKey ?? '';
     this.provider = options.initialProvider ?? 'gemini';
     this.model = options.initialModel ?? DEFAULT_MODELS[this.provider];
@@ -61,8 +63,8 @@ export class SwitchableLlmSelectorAdapter implements LlmSelectorAdapter {
       provider: this.provider,
       model: this.model,
       available: {
-        gemini: this.geminiApiKey.length > 0 || Boolean(this.customAdapters?.gemini),
-        anthropic: this.anthropicApiKey.length > 0 || Boolean(this.customAdapters?.anthropic),
+        gemini: Boolean(this.geminiApiKey || this.customAdapters?.gemini),
+        anthropic: Boolean(this.anthropicApiKey || this.customAdapters?.anthropic),
       },
       presets: MODEL_PRESETS,
     };
@@ -73,41 +75,53 @@ export class SwitchableLlmSelectorAdapter implements LlmSelectorAdapter {
       throw new Error(`Unsupported LLM provider: ${String(input.provider)}`);
     }
     this.provider = input.provider;
-    this.model =
-      input.model && input.model.trim().length > 0
-        ? input.model.trim()
-        : DEFAULT_MODELS[input.provider];
+    this.model = input.model?.trim() || DEFAULT_MODELS[input.provider];
+    this.cachedAdapter = null;
     return this.getConfig();
   }
 
   private activeAdapter(): LlmSelectorAdapter {
+    if (this.cachedAdapter) return this.cachedAdapter;
     const custom = this.customAdapters?.[this.provider];
-    if (custom) return custom;
-    if (this.provider === 'anthropic') {
-      return new AnthropicLlmSelectorAdapter({
-        apiKey: this.anthropicApiKey,
-        model: this.model,
-        fetchImpl: this.fetchImpl,
-        onUsage: this.onUsage,
-      });
+    if (custom) {
+      this.cachedAdapter = custom;
+      return custom;
     }
-    return new GeminiLlmSelectorAdapter({
-      apiKey: this.geminiApiKey,
-      model: this.model,
-      fetchImpl: this.fetchImpl,
-      onUsage: this.onUsage,
-    });
+    this.cachedAdapter =
+      this.provider === 'anthropic'
+        ? new AnthropicLlmSelectorAdapter({
+            apiKey: this.anthropicApiKey,
+            model: this.model,
+            fetchImpl: this.fetchImpl,
+            onUsage: this.onUsage,
+          })
+        : new GeminiLlmSelectorAdapter({
+            apiKey: this.geminiApiKey,
+            model: this.model,
+            fetchImpl: this.fetchImpl,
+            onUsage: this.onUsage,
+          });
+    return this.cachedAdapter;
   }
 
-  extractRules(rawDescription: string) {
-    return this.activeAdapter().extractRules(rawDescription);
+  extractRules(rawDescription: string, context?: LlmAttributionContext) {
+    return this.activeAdapter().extractRules(rawDescription, context);
   }
 
-  selectClips(input: { transcript: string; rulesJson: string; count: number }) {
+  selectClips(input: {
+    transcript: string;
+    rulesJson: string;
+    count: number;
+    context?: LlmAttributionContext;
+  }) {
     return this.activeAdapter().selectClips(input);
   }
 
-  patchRecipe(input: { currentRecipeJson: string; comments: string[] }) {
+  patchRecipe(input: {
+    currentRecipeJson: string;
+    comments: string[];
+    context?: LlmAttributionContext;
+  }) {
     return this.activeAdapter().patchRecipe(input);
   }
 }

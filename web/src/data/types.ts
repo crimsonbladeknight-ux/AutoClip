@@ -96,6 +96,7 @@ export type ClipPreset = 'bold-pop' | 'clean-box' | 'split-focus';
 
 export type ClipVersionStatus =
   | 'rendering'
+  | 'render_failed'
   | 'pending_approval'
   | 'approved'
   | 'rejected'
@@ -175,6 +176,10 @@ export interface ClipVersion {
   recipe: ClipRecipe;
   changeSummary: string;
   captionPreview: string[];
+  videoPath?: string | null;
+  cloudStorageKey?: string | null;
+  cloudStorageUrl?: string | null;
+  errorMessage?: string | null;
   revisionComments: RevisionComment[];
 }
 
